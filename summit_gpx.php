@@ -56,13 +56,9 @@ if (isset($_FILES['gpx_file']) && $_FILES['gpx_file']['error'] === UPLOAD_ERR_OK
             $gpx_stats = analyze_gpx_track($filepath, $summit['sota_ref']);
             
             if ($gpx_stats) {
-                // Delete old GPX
-                $stmt = $db->prepare("SELECT file_path FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
-                $stmt->execute([$summit_id, $current_group['id']]);
-                $old_gpx = $stmt->fetch();
-                if ($old_gpx && file_exists($old_gpx['file_path'])) {
-                    unlink($old_gpx['file_path']);
-                }
+                // Keep the old track in the summit's track list (never delete its file: it may be a shared library file)
+                require_once __DIR__ . '/gpx_edit_lib.php';
+                ge_history_note_current($db, $summit_id, $current_group['id']);
                 $stmt = $db->prepare("DELETE FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
                 $stmt->execute([$summit_id, $current_group['id']]);
                 

@@ -1196,6 +1196,7 @@ a:hover { text-decoration: underline; }
     <?php endif; ?>
   </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <div class="page">
 

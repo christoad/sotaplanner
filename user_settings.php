@@ -268,6 +268,7 @@ $additional_callsigns = $user_profile['additional_callsigns'] ?? '';
     </div>
   </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <div class="page">
 

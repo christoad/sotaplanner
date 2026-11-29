@@ -9,6 +9,7 @@ require_once 'osm_trailhead_lib.php';
 require_once 'share_lib.php';
 require_once 'summit_changelog_lib.php';
 require_once 'summit_advisory_lib.php';
+require_once 'gpx_edit_lib.php';
 session_start();
 requireLogin();
 
@@ -61,6 +62,12 @@ if (isset($_GET['nominated'])) {
 }
 if (isset($_GET['saved'])) {
     $message = "Summit updated successfully!";
+}
+if (isset($_GET['track_switched'])) {
+    $message = "Track switched. Distance, climb and hike time now come from it.";
+}
+if (isset($_GET['track_error'])) {
+    $error = 'Could not switch tracks: ' . mb_substr((string)$_GET['track_error'], 0, 120);
 }
 if (isset($_GET['advisory'])) {
     $message = ['removed' => 'Advisory Notice removed.', 'edited' => 'Advisory Notice updated.'][$_GET['advisory']]
@@ -121,14 +128,9 @@ if (isset($_FILES['gpx_file']) && $_FILES['gpx_file']['error'] === UPLOAD_ERR_OK
                     
                     if ($gpx_stats) {
                         try {
-                            // Delete old GPX for this summit/group (but never delete global library files)
-                            $stmt = $db->prepare("SELECT file_path, from_global_library FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
-                            $stmt->execute([$summit_id, $current_group['id']]);
-                            $old = $stmt->fetch();
-                            if ($old && file_exists($old['file_path']) && empty($old['from_global_library'])) {
-                                unlink($old['file_path']);
-                            }
-                            
+                            // Keep the old track in the summit's track list (its file is never deleted), then replace it
+                            ge_history_note_current($db, $summit_id, $current_group['id']);
+
                             $db->prepare("DELETE FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?")
                                ->execute([$summit_id, $current_group['id']]);
                             
@@ -199,6 +201,11 @@ if (isset($_FILES['gpx_file']) && $_FILES['gpx_file']['error'] === UPLOAD_ERR_OK
                             $db->prepare("UPDATE summits SET gpx_opted_out = 0 WHERE id = ?")->execute([$summit_id]);
                             logActivity($db, 'GPX uploaded', $log_summit_name, $log_sota_ref, $log_group_name);
                             summit_log_event($db, $summit_id, 'GPX track', '', 'Uploaded ' . basename($_FILES['gpx_file']['name']));
+                            ge_history_add($summit_id, $current_group['id'], [
+                                'label' => 'Uploaded ' . mb_substr(basename($_FILES['gpx_file']['name']), 0, 60),
+                                'kind' => 'upload', 'file_path' => $filepath, 'filename' => $filename,
+                                'points' => (int)$gpx_stats['num_points'], 'km' => round((float)$gpx_stats['total_distance'], 2),
+                            ]);
                             header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&gpx=1");
                             exit;
                         } catch (Exception $e) {
@@ -240,9 +247,9 @@ if (isset($_POST['remove_gpx_track'])) {
         $stmt->execute([$summit_id, $current_group['id']]);
         $track = $stmt->fetch();
         if ($track) {
-            if (empty($track['from_global_library']) && !empty($track['file_path']) && file_exists($track['file_path'])) {
-                unlink($track['file_path']);
-            }
+            // The file is kept and the track stays in the summit's track list, so a removal can be undone
+            ge_history_note_current($db, $summit_id, $current_group['id']);
+            ge_history_set_current($summit_id, $current_group['id'], null);
             $db->prepare("DELETE FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?")->execute([$summit_id, $current_group['id']]);
             $db->prepare("UPDATE summits SET gpx_opted_out = 1 WHERE id = ?")->execute([$summit_id]);
             summit_log_event($db, $summit_id, 'GPX track', 'Track present', 'Removed');
@@ -250,6 +257,17 @@ if (isset($_POST['remove_gpx_track'])) {
         header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
         exit;
     }
+}
+
+// Switch to another track from the summit's track list (beta, same rules as the GPX editor's Restore)
+if (isset($_POST['use_track_version']) && canSeeBeta() && $current_group) {
+    $sr = $db->prepare("SELECT * FROM summits WHERE id = ?");
+    $sr->execute([$summit_id]);
+    $srow = $sr->fetch(PDO::FETCH_ASSOC);
+    $r = $srow ? ge_restore($db, $srow, (int)$srow['planning_group_id'], (int)$_POST['use_track_version'], ['use_for_planning' => true, 'set_start' => false])
+               : ['ok' => false, 'error' => 'Summit not found'];
+    header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . ($r['ok'] ? "&track_switched=1" : "&track_error=" . urlencode($r['error'])) . "#gpx-card");
+    exit;
 }
 
 // ========== END GPX UPLOAD HANDLER ==========
@@ -592,6 +610,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $stmt = $db->prepare("SELECT * FROM summits WHERE id = ?");
 $stmt->execute([$summit_id]);
 $summit = $stmt->fetch();
+// Every track this summit's dashboard has used (edits, uploads, SOTA Maps routes, the original); beta for now
+$track_versions = ($summit && canSeeBeta()) ? ge_versions_for_page($summit_id, (int)$summit['planning_group_id']) : [];
 
 // Get GPX data for this summit/group
 $gpx_data = null;
@@ -1483,6 +1503,7 @@ if ($tl_show) {
     </div>
   </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <div class="page">
 
@@ -1777,6 +1798,14 @@ if ($tl_show) {
           <?php if ($selected_address && $directions_lat && $directions_lng): ?>
             <a href="https://www.google.com/maps/dir/?api=1&origin=<?= urlencode(addressOrigin($db, $selected_address)) ?>&destination=<?= $directions_lat ?>,<?= $directions_lng ?>" target="_blank" class="btn btn-sm btn-ghost">Directions ↗</a>
           <?php endif; ?>
+          <?php if (canSeeBeta()): ?>
+          <span class="map-divider"></span>
+          <a href="gpx_editor.php?id=<?= (int)$summit_id ?>" class="btn btn-sm btn-secondary" title="Open the GPX editor (beta)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>
+            <?= $gpx_data ? 'Edit track' : 'Draw a track' ?>
+            <span style="font-size:0.58rem; font-weight:700; letter-spacing:0.06em; color:var(--blue); background:var(--blue-bg); border-radius:3px; padding:0 0.25rem;">BETA</span>
+          </a>
+          <?php endif; ?>
           <span class="map-divider"></span>
           <span class="track-key" id="track-key">
             <span id="track-key-hike" style="display:none;"><span class="track-key-swatch" style="background:#9B6328;"></span>Hike</span>
@@ -2006,7 +2035,7 @@ if ($tl_show) {
       </div>
 
       <!-- GPX Track -->
-      <div class="card" style="margin-bottom:1rem;">
+      <div class="card" id="gpx-card" style="margin-bottom:1rem; scroll-margin-top:72px;">
         <div style="font-size:0.72rem; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--ink-3); margin-bottom:0.875rem;">GPX Track</div>
         <?php if ($gpx_data): ?>
           <?php if (!empty($gpx_data['from_global_library'])): ?>
@@ -2054,6 +2083,9 @@ if ($tl_show) {
               Use GPS data for planning
             </label>
             <a href="load_gpx.php?id=<?= $gpx_data['id'] ?>" download="<?= htmlspecialchars($gpx_download_name) ?>" class="btn btn-ghost btn-sm">Download GPX</a>
+            <?php if (canSeeBeta()): ?>
+            <a href="gpx_editor.php?id=<?= (int)$summit_id ?>" class="btn btn-ghost btn-sm">Edit track (beta)</a>
+            <?php endif; ?>
           </form>
           <form method="POST" style="margin-top:0.5rem;">
             <button type="submit" name="remove_gpx_track" value="1" class="btn btn-sm"
@@ -2093,6 +2125,90 @@ if ($tl_show) {
             </label>
             <p class="form-hint" style="margin-top:0.625rem;">Upload a recorded hike or route. Recorded tracks (with timestamps) give precise timing; route-only files use Naismith's rule.</p>
           </form>
+        <?php endif; ?>
+        <?php if ($track_versions):
+            $tv_kind = ['edited' => ['Edited', 'oklch(55% 0.13 65)', 'oklch(95% 0.05 75)'], 'upload' => ['Uploaded', 'var(--blue)', 'var(--blue-bg)'],
+                        'sotamaps' => ['SOTA Maps', 'var(--green)', 'var(--green-bg)'], 'community' => ['SOTA Maps', 'var(--green)', 'var(--green-bg)']];
+            $tv_has_current = (bool)array_filter($track_versions, fn($v) => $v['current']);
+        ?>
+          <div class="trk-list">
+            <div class="trk-head">
+              <span>Tracks for this summit (<?= count($track_versions) ?>)</span>
+              <span class="trk-beta">BETA</span>
+            </div>
+            <?php if (!$tv_has_current): ?>
+              <div class="trk-note">No track is in use right now. Pick one below to bring it back.</div>
+            <?php endif; ?>
+            <?php foreach ($track_versions as $v): $k = $tv_kind[$v['kind']] ?? $tv_kind['upload'];
+                $dist = $v['km'] !== null ? ($user_units === 'metric' ? number_format($v['km'], 2) . ' km' : number_format($v['km'] * 0.621371, 2) . ' mi') : '';
+                $when = $v['saved_at'] ? date('M j, Y', strtotime($v['saved_at'])) : '';
+            ?>
+              <div class="trk-row<?= $v['current'] ? ' cur' : '' ?>">
+                <div class="trk-top">
+                  <span class="trk-kind" style="color:<?= $k[1] ?>; background:<?= $k[2] ?>;"><?= $k[0] ?></span>
+                  <span class="trk-label"><?= htmlspecialchars($v['label']) ?></span>
+                  <?php if ($v['current']): ?><span class="trk-cur">In use</span><?php endif; ?>
+                </div>
+                <div class="trk-meta"><?= htmlspecialchars(implode(' · ', array_filter([$when, $v['saved_by'], $dist, $v['points'] ? $v['points'] . ' points' : '']))) ?></div>
+                <?php if ($v['exists']): ?>
+                  <div class="trk-acts">
+                    <button type="button" class="btn btn-ghost btn-sm trk-show" data-v="<?= (int)$v['i'] ?>">Show on map</button>
+                    <a class="btn btn-ghost btn-sm" href="gpx_editor_api.php?summit=<?= (int)$summit_id ?>&action=download&v=<?= (int)$v['i'] ?>">Download</a>
+                    <?php if (!$v['current']): ?>
+                      <form method="POST" style="display:inline;" onsubmit="return confirm('Use this track for the summit? Distance, climb and hike time will come from it. The current track stays in this list.')">
+                        <button type="submit" name="use_track_version" value="<?= (int)$v['i'] ?>" class="btn btn-secondary btn-sm">Use this track</button>
+                      </form>
+                    <?php endif; ?>
+                  </div>
+                <?php else: ?>
+                  <div class="trk-meta" style="color:var(--red);">This file is no longer on the server.</div>
+                <?php endif; ?>
+              </div>
+            <?php endforeach; ?>
+            <?php if (!empty($sotamaps_track_count) && $sotamaps_track_count > 0): ?>
+              <div class="trk-note">SOTA Maps has <?= (int)$sotamaps_track_count ?> route<?= $sotamaps_track_count == 1 ? '' : 's' ?> for this summit. Importing one from SOTA Maps adds it to this list.</div>
+            <?php endif; ?>
+          </div>
+          <style>
+            .trk-list { margin-top:0.875rem; padding-top:0.875rem; border-top:1px solid var(--border); }
+            .trk-head { display:flex; align-items:center; gap:0.4rem; font-size:0.72rem; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--ink-3); margin-bottom:0.5rem; }
+            .trk-beta { font-size:0.58rem; font-weight:700; letter-spacing:0.06em; color:var(--blue); background:var(--blue-bg); border-radius:3px; padding:0 0.25rem; }
+            .trk-note { font-size:0.76rem; color:var(--ink-3); margin:0.4rem 0; }
+            .trk-row { border:1px solid var(--border); border-radius:var(--r-md); padding:0.55rem 0.7rem; margin-bottom:0.45rem; background:var(--surface); }
+            .trk-row.cur { border-color:oklch(80% 0.08 155); background:var(--green-bg); }
+            .trk-top { display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; }
+            .trk-kind { font-size:0.6rem; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; border-radius:3px; padding:0.05rem 0.35rem; white-space:nowrap; }
+            .trk-label { font-size:0.82rem; font-weight:600; color:var(--ink); }
+            .trk-cur { font-size:0.6rem; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#fff; background:var(--green); border-radius:3px; padding:0.05rem 0.35rem; }
+            .trk-meta { font-size:0.72rem; color:var(--ink-3); margin-top:0.15rem; }
+            .trk-acts { display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.4rem; }
+            .trk-show.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+          </style>
+          <script>
+          // "Show on map": draw another track from the list as a dashed purple line on the summit map
+          (function () {
+            var shown = {};
+            document.querySelectorAll('.trk-show').forEach(function (b) {
+              b.addEventListener('click', function () {
+                var v = b.getAttribute('data-v');
+                if (typeof map === 'undefined' || !window.L) return;
+                if (shown[v]) { map.removeLayer(shown[v]); delete shown[v]; b.classList.remove('on'); b.textContent = 'Show on map'; return; }
+                b.disabled = true;
+                fetch('gpx_editor_api.php?summit=<?= (int)$summit_id ?>&action=version&v=' + v, { credentials: 'same-origin', headers: { 'X-GPX-Editor': '1' } })
+                  .then(function (r) { return r.json(); }).then(function (d) {
+                    b.disabled = false;
+                    if (!d.ok || !d.segs || !d.segs.length) { b.textContent = 'Could not load it'; return; }
+                    var g = L.featureGroup(d.segs.map(function (sg) {
+                      return L.polyline(sg.map(function (p) { return [p[0], p[1]]; }), { color: '#7B3FA0', weight: 4, opacity: 0.9, dashArray: '8,6' });
+                    })).addTo(map);
+                    shown[v] = g; b.classList.add('on'); b.textContent = 'Hide from map';
+                    map.fitBounds(g.getBounds(), { padding: [30, 30] });
+                    var el = document.getElementById('summit-map'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }).catch(function () { b.disabled = false; });
+              });
+            });
+          })();
+          </script>
         <?php endif; ?>
       </div>
     </div>

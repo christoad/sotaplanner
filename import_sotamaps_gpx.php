@@ -10,6 +10,7 @@
 require_once 'config.php';
 require_once 'osm_trailhead_lib.php';
 require_once 'drive_leg_lib.php';
+require_once 'gpx_edit_lib.php';
 session_start();
 if (!isset($_SESSION['sota_callsign'])) {
     http_response_code(401);
@@ -207,13 +208,9 @@ if ($action === 'import') {
     }
 
     try {
-        // Remove any existing GPX for this summit/group first
-        $stmt = $db->prepare("SELECT file_path FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
-        $stmt->execute([$summit_id, $current_group['id']]);
-        $old = $stmt->fetch();
-        if ($old && file_exists($old['file_path'])) {
-            unlink($old['file_path']);
-        }
+        // Keep the old track in the summit's track list and never delete its file. (This used to unlink the old
+        // file even when it was a shared global library file used by other dashboards.)
+        ge_history_note_current($db, $summit_id, $current_group['id']);
         $db->prepare("DELETE FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?")
            ->execute([$summit_id, $current_group['id']]);
 
@@ -246,6 +243,11 @@ if ($action === 'import') {
         ]);
 
         $db->prepare("UPDATE summits SET gpx_opted_out = 0 WHERE id = ?")->execute([$summit_id]);
+        ge_history_add($summit_id, $current_group['id'], [
+            'label' => 'SOTA Maps route' . (!empty($track['track_title']) ? ': ' . mb_substr($track['track_title'], 0, 50) : '') . (!empty($track['callsign']) ? ' by ' . strtoupper($track['callsign']) : ''),
+            'kind' => 'sotamaps', 'file_path' => $filepath, 'filename' => $filename,
+            'points' => (int)$gpx_stats['num_points'], 'km' => round((float)$gpx_stats['total_distance'], 2),
+        ]);
 
         // Starting point: set it right away from the low end of the new track (no network call, so the import is
         // never held up), only if the summit has none yet. A starting point already on the summit is never replaced.

@@ -231,6 +231,7 @@ $google_maps = "https://www.google.com/maps/search/" . urlencode($summit_name . 
     </div>
   </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
     <div class="page">
 

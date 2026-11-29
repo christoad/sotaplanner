@@ -675,6 +675,7 @@ select.form-input { cursor: pointer; }
         <?php endif; ?>
     </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <?php if ($real_callsign === 'KI6CR'): ?>
 <div class="impersonate-bar">
@@ -1278,7 +1279,7 @@ select.form-input { cursor: pointer; }
         <div class="section-head">
             <div>
                 <h2>Beta Testers</h2>
-                <p>These callsigns get new features before everyone else. Their badge in the top right turns blue with a BETA tag. Testers see <a href="beta.php">the Beta Features page</a> in their badge menu; its features and test cases are listed in beta_features_list.php.</p>
+                <p>These callsigns get new features before everyone else. Their badge in the top right turns blue with a BETA tag. Testers see <a href="beta.php">the Beta Features page</a> in their badge menu; its features and test cases are listed in beta_features_list.php. Feedback testers send from that page is in <a href="beta.php#inbox">the feedback inbox</a><?php $bfn = betaFeedbackUnreadCount($db); if ($bfn): ?> (<?= $bfn ?> new)<?php endif; ?>.</p>
             </div>
         </div>
 

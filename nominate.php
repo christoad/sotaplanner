@@ -1101,6 +1101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
     </div>
   </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <div class="page">
 

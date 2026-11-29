@@ -1,0 +1,413 @@
+<?php
+/**
+ * GPX editor: server side (beta, canSeeBeta() only).
+ *
+ * The editor page (gpx_editor.php + gpx_editor.js) edits a summit's track in the browser and
+ * sends the finished points here to save. Rules:
+ *   - A saved edit is always a NEW file in ge_store_dir(); nothing is ever overwritten in place.
+ *     Global library files (from_global_library = 1, gpx_files/global/) are never touched.
+ *   - Every version of a summit's track (the original before the first edit, then each save) is
+ *     listed in a small JSON file in a private folder (ge_history_dir()), so any can be restored.
+ *     No database change: the gpx_tracks row just points at whichever version is current.
+ *   - Files are written to production's gpx_files folder even when saving from a staging site,
+ *     because staging and production share one database: a path inside a staging folder would
+ *     break when that staging copy is replaced.
+ *
+ * Points travel as compact arrays: [lat, lon, ele|null, time|null] (time is an ISO string).
+ */
+
+require_once __DIR__ . '/config.php';
+
+const GE_MAX_POINTS = 30000;
+
+/** Folder for edited tracks and their version lists (shared by production and staging). */
+function ge_store_dir() {
+    $prod = '/home/chrisr069/sotaplannerdotcom/gpx_files';
+    $base = is_dir($prod) ? $prod . '/edited' : __DIR__ . '/gpx_files/edited';
+    if (!is_dir($base)) @mkdir($base, 0755, true);
+    return $base;
+}
+
+/** Version lists live outside every web root (they name callsigns and server paths). */
+function ge_history_dir() {
+    $dir = is_dir('/home/chrisr069') ? '/home/chrisr069/sota_gpx_edits' : __DIR__ . '/gpx_files/edited';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    return $dir;
+}
+
+function ge_history_path($summit_id, $group_id) {
+    return ge_history_dir() . '/history_' . (int)$summit_id . '_g' . (int)$group_id . '.json';
+}
+
+function ge_history_load($summit_id, $group_id) {
+    $p = ge_history_path($summit_id, $group_id);
+    if (!is_readable($p)) return ['versions' => [], 'current' => null];
+    $j = json_decode((string)@file_get_contents($p), true);
+    if (!is_array($j) || !isset($j['versions'])) return ['versions' => [], 'current' => null];
+    return $j;
+}
+
+function ge_history_save($summit_id, $group_id, array $h) {
+    $p = ge_history_path($summit_id, $group_id);
+    $tmp = $p . '.tmp' . getmypid();
+    if (@file_put_contents($tmp, json_encode($h, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) === false) return false;
+    return @rename($tmp, $p);
+}
+
+/** Versions as shown in the editor and the summit page's track list (newest first). */
+function ge_versions_for_page($summit_id, $group_id) {
+    $h = ge_history_load($summit_id, $group_id);
+    $out = [];
+    foreach ($h['versions'] as $i => $v) {
+        $out[] = [
+            'i'        => $i,
+            'label'    => $v['label'] ?? 'Version',
+            'kind'     => $v['kind'] ?? ge_track_kind($v['filename'] ?? '', !empty($v['from_global'])),
+            'saved_at' => $v['saved_at'] ?? '',
+            'saved_by' => $v['saved_by'] ?? '',
+            'points'   => $v['points'] ?? null,
+            'km'       => $v['km'] ?? null,
+            'current'  => ($h['current'] === $i),
+            'exists'   => !empty($v['file_path']) && is_readable($v['file_path']),
+        ];
+    }
+    return array_reverse($out);
+}
+
+/** What sort of track a file is, from its name: edited, sotamaps, community (global library) or upload. */
+function ge_track_kind($filename, $from_global) {
+    if ($from_global) return 'community';
+    if (strpos($filename, 'edit_') === 0) return 'edited';
+    if (strpos($filename, '_sotamaps_') !== false) return 'sotamaps';
+    return 'upload';
+}
+
+/**
+ * Track history outside the editor (2026-11-29, after an edited track was lost to Remove Track):
+ * every track a summit's dashboard has used stays listed and restorable. Call ge_history_note_current()
+ * BEFORE replacing or removing a summit's track (upload, SOTA Maps swap, remove), then
+ * ge_history_add() for the new one, or ge_history_set_current(null) after a removal.
+ * Track files are never deleted any more; they are small, and deleting one lost a user's work.
+ */
+function ge_history_note_current($db, $summit_id, $group_id) {
+    $h = ge_history_load($summit_id, $group_id);
+    $cur = $db->prepare("SELECT filename, file_path, from_global_library, num_points, total_distance, uploaded_date, uploaded_by FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
+    $cur->execute([(int)$summit_id, (int)$group_id]);
+    $c = $cur->fetch(PDO::FETCH_ASSOC);
+    if (!$c) return $h;
+    foreach ($h['versions'] as $i => $v) {
+        if (($v['file_path'] ?? '') === $c['file_path']) { $h['current'] = $i; ge_history_save($summit_id, $group_id, $h); return $h; }
+    }
+    $kind = ge_track_kind($c['filename'], !empty($c['from_global_library']));
+    $labels = ['community' => 'Community track from SOTA Maps', 'sotamaps' => 'Route from SOTA Maps',
+               'edited' => 'Edited track', 'upload' => 'Uploaded track'];
+    $h['versions'][] = [
+        'label'      => $h['versions'] ? $labels[$kind] : ($kind === 'community' ? 'Original (community track from SOTA Maps)' : 'Original track'),
+        'kind'       => $kind,
+        'file_path'  => $c['file_path'],
+        'filename'   => $c['filename'],
+        'from_global'=> !empty($c['from_global_library']),
+        'saved_at'   => $c['uploaded_date'] ?: '',
+        'saved_by'   => (string)($c['uploaded_by'] ?? ''),
+        'points'     => (int)$c['num_points'],
+        'km'         => round((float)$c['total_distance'], 2),
+    ];
+    $h['current'] = count($h['versions']) - 1;
+    ge_history_save($summit_id, $group_id, $h);
+    return $h;
+}
+
+/** Add a track that just became the summit's current one (an upload or a SOTA Maps route). */
+function ge_history_add($summit_id, $group_id, array $v) {
+    $h = ge_history_load($summit_id, $group_id);
+    foreach ($h['versions'] as $i => $old) {
+        if (($old['file_path'] ?? '') === ($v['file_path'] ?? '')) { $h['current'] = $i; ge_history_save($summit_id, $group_id, $h); return; }
+    }
+    $v += ['saved_at' => date('Y-m-d H:i:s'), 'saved_by' => (string)getCurrentCallsign(), 'from_global' => false];
+    $v['kind'] = $v['kind'] ?? ge_track_kind($v['filename'] ?? '', !empty($v['from_global']));
+    $h['versions'][] = $v;
+    $h['current'] = count($h['versions']) - 1;
+    ge_history_save($summit_id, $group_id, $h);
+}
+
+function ge_history_set_current($summit_id, $group_id, $index) {
+    $h = ge_history_load($summit_id, $group_id);
+    if (!$h['versions']) return;
+    $h['current'] = $index;
+    ge_history_save($summit_id, $group_id, $h);
+}
+
+/**
+ * Read a GPX file as segments of compact points. Track segments are kept as they are;
+ * a file with only route points (<rtept>) becomes one segment.
+ */
+function ge_read_segments($path) {
+    if (!is_readable($path)) return [];
+    $xml = @simplexml_load_file($path);
+    if (!$xml) return [];
+    $ns = $xml->getNamespaces(true);
+    $default = $ns[''] ?? null;
+    if ($default) $xml->registerXPathNamespace('g', $default);
+    $q = function ($expr, $ctx = null) use ($xml, $default) {
+        $node = $ctx ?: $xml;
+        if ($default) $node->registerXPathNamespace('g', $default);
+        $r = $node->xpath($default ? $expr : str_replace('g:', '', $expr));
+        return $r ?: [];
+    };
+    $pt = function ($p) {
+        $ele = isset($p->ele) && trim((string)$p->ele) !== '' ? round((float)$p->ele, 1) : null;
+        $time = isset($p->time) && trim((string)$p->time) !== '' ? trim((string)$p->time) : null;
+        return [round((float)$p['lat'], 7), round((float)$p['lon'], 7), $ele, $time];
+    };
+    $segs = [];
+    foreach ($q('//g:trkseg') as $seg) {
+        $pts = [];
+        foreach ($q('g:trkpt', $seg) as $p) $pts[] = $pt($p);
+        if ($pts) $segs[] = $pts;
+    }
+    if (!$segs) {
+        $pts = [];
+        foreach ($q('//g:rtept') as $p) $pts[] = $pt($p);
+        if ($pts) $segs[] = $pts;
+    }
+    return $segs;
+}
+
+/**
+ * Check and clean the segments sent by the browser. Returns [segs, error|null].
+ * Times are kept only when every point has one and they never go backwards; otherwise all are
+ * dropped (mixed or reordered times make analyze_gpx_track skip distance between points).
+ */
+function ge_clean_segments($raw) {
+    if (!is_array($raw)) return [null, 'No track sent'];
+    $segs = []; $total = 0; $all_timed = true; $last_t = null; $mono = true;
+    foreach ($raw as $s) {
+        if (!is_array($s)) continue;
+        $pts = [];
+        foreach ($s as $p) {
+            if (!is_array($p) || count($p) < 2) continue;
+            $lat = (float)$p[0]; $lon = (float)$p[1];
+            if (!is_finite($lat) || !is_finite($lon) || $lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
+                return [null, 'A point has coordinates out of range'];
+            }
+            $ele = (isset($p[2]) && $p[2] !== null && is_numeric($p[2])) ? round((float)$p[2], 1) : null;
+            if ($ele !== null && ($ele < -500 || $ele > 9000)) $ele = null;
+            $time = null;
+            if (isset($p[3]) && is_string($p[3]) && $p[3] !== '') {
+                $ts = strtotime($p[3]);
+                if ($ts !== false) {
+                    $time = gmdate('Y-m-d\TH:i:s\Z', $ts);
+                    if ($last_t !== null && $ts < $last_t) $mono = false;
+                    $last_t = $ts;
+                }
+            }
+            if ($time === null) $all_timed = false;
+            $pts[] = [round($lat, 7), round($lon, 7), $ele, $time];
+            if (++$total > GE_MAX_POINTS) return [null, 'The track has more than ' . GE_MAX_POINTS . ' points. Use Simplify first.'];
+        }
+        if ($pts) $segs[] = $pts;
+    }
+    if ($total < 2) return [null, 'The track needs at least 2 points'];
+    if (!$all_timed || !$mono) {
+        foreach ($segs as &$s) foreach ($s as &$p) $p[3] = null;
+        unset($s, $p);
+    }
+    return [$segs, null];
+}
+
+/** GPX 1.1 text for the segments. Elevation is filled from the neighbours when a point has none. */
+function ge_build_gpx(array $segs, $name) {
+    $x = function ($s) { return htmlspecialchars((string)$s, ENT_XML1 | ENT_QUOTES, 'UTF-8'); };
+    $out  = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+    $out .= '<gpx version="1.1" creator="SOTAplanner GPX editor" xmlns="http://www.topografix.com/GPX/1/1">' . "\n";
+    $out .= '  <metadata><name>' . $x($name) . '</name><time>' . gmdate('Y-m-d\TH:i:s\Z') . '</time></metadata>' . "\n";
+    $out .= '  <trk>' . "\n" . '    <name>' . $x($name) . '</name>' . "\n";
+    foreach ($segs as $s) {
+        $s = ge_fill_missing_ele($s);
+        $out .= "    <trkseg>\n";
+        foreach ($s as $p) {
+            $out .= '      <trkpt lat="' . sprintf('%.7f', $p[0]) . '" lon="' . sprintf('%.7f', $p[1]) . '">';
+            if ($p[2] !== null) $out .= '<ele>' . sprintf('%.1f', $p[2]) . '</ele>';
+            if ($p[3] !== null) $out .= '<time>' . $x($p[3]) . '</time>';
+            $out .= "</trkpt>\n";
+        }
+        $out .= "    </trkseg>\n";
+    }
+    $out .= "  </trk>\n</gpx>\n";
+    return $out;
+}
+
+/** Fill points without elevation by linear interpolation along the segment (ends copy the nearest). */
+function ge_fill_missing_ele(array $s) {
+    $n = count($s);
+    $known = [];
+    for ($i = 0; $i < $n; $i++) if ($s[$i][2] !== null) $known[] = $i;
+    if (!$known || count($known) === $n) return $s;
+    for ($i = 0; $i < $n; $i++) {
+        if ($s[$i][2] !== null) continue;
+        $prev = null; $next = null;
+        foreach ($known as $k) { if ($k < $i) $prev = $k; elseif ($k > $i) { $next = $k; break; } }
+        if ($prev === null) $s[$i][2] = $s[$next][2];
+        elseif ($next === null) $s[$i][2] = $s[$prev][2];
+        else $s[$i][2] = round($s[$prev][2] + ($s[$next][2] - $s[$prev][2]) * ($i - $prev) / ($next - $prev), 1);
+    }
+    return $s;
+}
+
+/**
+ * Point the summit's gpx_tracks row at $path (insert the row when there is none) and refresh the
+ * stats the summit page and dashboard read. Returns ['ok'=>bool, 'error'?, 'stats'?].
+ */
+function ge_apply_file($db, array $summit, $group_id, $path, $filename, $from_global, array $opt) {
+    $st = analyze_gpx_track($path, null);
+    if (!$st) return ['ok' => false, 'error' => 'The saved file could not be read back as a track'];
+    $use = !empty($opt['use_for_planning']) ? 1 : 0;
+    $cs = getCurrentCallsign();
+    $summit_id = (int)$summit['id'];
+
+    $row = $db->prepare("SELECT id FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
+    $row->execute([$summit_id, $group_id]);
+    $gid = $row->fetchColumn();
+
+    $vals = [
+        $filename, $path,
+        $st['total_time'], $st['hiking_time'], $st['activation_time'], $st['rest_break_time'],
+        $st['total_distance'], $st['hiking_distance'], $st['max_elevation'], $st['min_elevation'],
+        $st['elevation_gain'], $st['elevation_loss'], $st['avg_speed'], $st['hiking_speed'],
+        $st['num_points'], $st['summit_lat'], $st['summit_lon'],
+        $use, $use, $st['track_type'] ?? 'round-trip', $from_global ? 1 : 0, $cs,
+    ];
+    if ($gid) {
+        $db->prepare("
+            UPDATE gpx_tracks SET
+                filename = ?, file_path = ?,
+                total_time = ?, hiking_time = ?, activation_time = ?, rest_break_time = ?,
+                total_distance = ?, hiking_distance = ?, max_elevation = ?, min_elevation = ?,
+                elevation_gain = ?, elevation_loss = ?, avg_speed = ?, hiking_speed = ?,
+                num_points = ?, summit_lat = ?, summit_lon = ?,
+                using_api = 0, activation_zone_polygon = NULL, activation_zone_method = 'none',
+                use_for_hike_time = ?, use_for_elevation = ?, track_type = ?, from_global_library = ?,
+                uploaded_by = ?, uploaded_date = NOW()
+            WHERE id = ?
+        ")->execute(array_merge($vals, [$gid]));
+    } else {
+        $db->prepare("
+            INSERT INTO gpx_tracks (
+                filename, file_path,
+                total_time, hiking_time, activation_time, rest_break_time,
+                total_distance, hiking_distance, max_elevation, min_elevation,
+                elevation_gain, elevation_loss, avg_speed, hiking_speed,
+                num_points, summit_lat, summit_lon,
+                use_for_hike_time, use_for_elevation, track_type, from_global_library,
+                uploaded_by, summit_id, planning_group_id,
+                using_api, activation_zone_polygon, activation_zone_method, uploaded_date
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 'none', NOW())
+        ")->execute(array_merge($vals, [$summit_id, $group_id]));
+    }
+
+    // Summit fields the dashboard falls back on, same rules as the summit page
+    // (a one-way track is doubled for the round trip; a descent's climb is its loss).
+    $sets = ['gpx_opted_out = 0'];
+    $params = [];
+    if ($use) {
+        $one_way = in_array($st['track_type'], ['ascent', 'descent'], true);
+        $sets[] = 'hike_distance_mi = ?';
+        $params[] = round($st['total_distance'] * ($one_way ? 2 : 1) * 0.621371, 2);
+        if ($st['elevation_gain'] > 0 || $st['elevation_loss'] > 0) {
+            $sets[] = 'hike_elevation_gain_ft = ?';
+            $params[] = round((($st['track_type'] === 'descent') ? $st['elevation_loss'] : $st['elevation_gain']) * 3.28084);
+        }
+        $sets[] = "gpx_source = 'user_upload'";
+        $sets[] = "data_source = 'gpx'";
+    }
+    if (!empty($opt['set_start']) && !empty($st['trailhead_lat'])) {
+        $sets[] = 'trailhead_lat = ?'; $params[] = $st['trailhead_lat'];
+        $sets[] = 'trailhead_lng = ?'; $params[] = $st['trailhead_lon'];
+        $sets[] = 'trailhead_manual = 1';
+    }
+    $params[] = $summit_id;
+    $db->prepare("UPDATE summits SET " . implode(', ', $sets) . " WHERE id = ?")->execute($params);
+
+    return ['ok' => true, 'stats' => $st];
+}
+
+/**
+ * Save edited segments as a new version and make it current.
+ * $opt: use_for_planning (bool), set_start (bool), name (string), label (string)
+ */
+function ge_save($db, array $summit, $group_id, array $segs, array $opt) {
+    $summit_id = (int)$summit['id'];
+    $dir = ge_store_dir();
+    if (!is_dir($dir) || !is_writable($dir)) return ['ok' => false, 'error' => 'The track folder is not writable on the server'];
+
+    // Remember what the summit has now (first edit, or a track uploaded since), so it can always be restored
+    $h = ge_history_note_current($db, $summit_id, $group_id);
+
+    $ref = preg_replace('/[^A-Za-z0-9]+/', '-', (string)($summit['sota_ref'] ?? '')) ?: ('summit' . $summit_id);
+    $filename = 'edit_' . $ref . '_s' . $summit_id . '_g' . (int)$group_id . '_' . date('Ymd-His') . '.gpx';
+    $path = $dir . '/' . $filename;
+    $name = trim((string)($opt['name'] ?? '')) ?: trim(($summit['name'] ?? '') . ' ' . ($summit['sota_ref'] ?? ''));
+    if (@file_put_contents($path, ge_build_gpx($segs, $name)) === false) {
+        return ['ok' => false, 'error' => 'Could not write the track file'];
+    }
+
+    $r = ge_apply_file($db, $summit, $group_id, $path, $filename, false, $opt);
+    if (!$r['ok']) { @unlink($path); return $r; }
+
+    $npts = 0; foreach ($segs as $s) $npts += count($s);
+    $h['versions'][] = [
+        'label'      => trim((string)($opt['label'] ?? '')) ?: 'Edited in the GPX editor',
+        'kind'       => 'edited',
+        'file_path'  => $path,
+        'filename'   => $filename,
+        'from_global'=> false,
+        'saved_at'   => date('Y-m-d H:i:s'),
+        'saved_by'   => getCurrentCallsign(),
+        'points'     => $npts,
+        'km'         => round((float)$r['stats']['total_distance'], 2),
+    ];
+    $h['current'] = count($h['versions']) - 1;
+    ge_history_save($summit_id, $group_id, $h);
+
+    summit_log_event($db, $summit_id, 'GPX track', '', sprintf('Edited in the GPX editor (%d points, %.2f km)', $npts, $r['stats']['total_distance']));
+    return ['ok' => true, 'stats' => $r['stats'], 'versions' => ge_versions_for_page($summit_id, $group_id)];
+}
+
+/** Make an earlier version current again. */
+function ge_restore($db, array $summit, $group_id, $index, array $opt) {
+    $summit_id = (int)$summit['id'];
+    $h = ge_history_load($summit_id, $group_id);
+    $v = $h['versions'][$index] ?? null;
+    if (!$v) return ['ok' => false, 'error' => 'That version does not exist'];
+    if (empty($v['file_path']) || !is_readable($v['file_path'])) return ['ok' => false, 'error' => 'That version\'s file is no longer on the server'];
+    $r = ge_apply_file($db, $summit, $group_id, $v['file_path'], $v['filename'], !empty($v['from_global']), $opt);
+    if (!$r['ok']) return $r;
+    $h['current'] = (int)$index;
+    ge_history_save($summit_id, $group_id, $h);
+    summit_log_event($db, $summit_id, 'GPX track', '', 'Restored in the GPX editor: ' . ($v['label'] ?? 'earlier version'));
+    return ['ok' => true, 'versions' => ge_versions_for_page($summit_id, $group_id)];
+}
+
+/** Elevations (m) for up to 100 points from Open-Meteo's terrain data (Copernicus DEM, 90 m). */
+function ge_elevations(array $lats, array $lons) {
+    $n = min(count($lats), count($lons), 100);
+    if ($n < 1) return ['ok' => true, 'ele' => []];
+    $la = []; $lo = [];
+    for ($i = 0; $i < $n; $i++) {
+        $a = (float)$lats[$i]; $b = (float)$lons[$i];
+        if ($a < -90 || $a > 90 || $b < -180 || $b > 180) return ['ok' => false, 'error' => 'Coordinates out of range'];
+        $la[] = round($a, 5); $lo[] = round($b, 5);
+    }
+    $url = 'https://api.open-meteo.com/v1/elevation?latitude=' . implode(',', $la) . '&longitude=' . implode(',', $lo);
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 12,
+                            CURLOPT_USERAGENT => 'SOTAplanner GPX editor']);
+    $body = curl_exec($ch);
+    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $j = $body ? json_decode($body, true) : null;
+    if ($http !== 200 || !isset($j['elevation']) || !is_array($j['elevation'])) {
+        return ['ok' => false, 'error' => 'Elevation service unavailable'];
+    }
+    return ['ok' => true, 'ele' => array_map(fn($e) => $e === null ? null : round((float)$e, 1), $j['elevation'])];
+}
