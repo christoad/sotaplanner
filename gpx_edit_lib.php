@@ -411,3 +411,119 @@ function ge_elevations(array $lats, array $lons) {
     }
     return ['ok' => true, 'ele' => array_map(fn($e) => $e === null ? null : round((float)$e, 1), $j['elevation'])];
 }
+
+// ── One track box on the summit page (2026-11-29) ─────────────────────────────
+// The summit page offers one dropdown: the dashboard's own saved tracks (edits and uploads, kept in the
+// history JSON) plus every route SOTA Maps has for the summit. SOTA Maps routes are not "saved": they
+// can be downloaded again any time, so they come live from SOTA's API (cached here for 12 hours) and
+// their GPX files are shared by every dashboard in gpx_files/sotamaps/. Users can give any track a short
+// name (e.g. "Gate open") so a seasonal route is easy to switch to.
+
+/** SOTA Maps routes for a summit, as SOTA's API returns them (with points). Cached 12 hours. */
+function ge_smp_routes($sota_ref, $max_age = 43200) {
+    $sota_ref = strtoupper(trim((string)$sota_ref));
+    if ($sota_ref === '' || strpos($sota_ref, '/') === false) return ['ok' => false, 'routes' => []];
+    $dir = ge_history_dir() . '/smp';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $cache = $dir . '/' . preg_replace('/[^A-Za-z0-9_-]/', '_', $sota_ref) . '.json';
+    if (is_readable($cache) && time() - filemtime($cache) < $max_age) {
+        $j = json_decode((string)@file_get_contents($cache), true);
+        if (is_array($j)) return ['ok' => true, 'routes' => $j];
+    }
+    [$assoc, $code] = explode('/', $sota_ref, 2);
+    $ch = curl_init('https://api-db2.sota.org.uk/smp/gpx/summit/' . rawurlencode($assoc) . '/' . rawurlencode($code));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 15,
+                            CURLOPT_USERAGENT => 'SOTAPlanner/1.0']);
+    $raw = curl_exec($ch);
+    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $data = ($http === 200 && $raw) ? json_decode($raw, true) : null;
+    if (!is_array($data)) {
+        // Serve an old copy rather than nothing when SOTA's API is down
+        $j = is_readable($cache) ? json_decode((string)@file_get_contents($cache), true) : null;
+        return is_array($j) ? ['ok' => true, 'routes' => $j, 'stale' => true] : ['ok' => false, 'routes' => []];
+    }
+    $tmp = $cache . '.tmp' . getmypid();
+    if (@file_put_contents($tmp, json_encode($data)) !== false) @rename($tmp, $cache);
+    return ['ok' => true, 'routes' => $data];
+}
+
+/** A SOTA Maps route's points in order, as [lat, lon, ele] (SOTA stores some heights in km). */
+function ge_smp_points(array $route) {
+    $pts = $route['points'] ?? [];
+    usort($pts, fn($a, $b) => (int)($a['pt_index'] ?? 0) - (int)($b['pt_index'] ?? 0));
+    $out = [];
+    foreach ($pts as $p) {
+        $lat = (float)($p['latitude'] ?? 0); $lon = (float)($p['longitude'] ?? 0);
+        if (!$lat && !$lon) continue;
+        $e = isset($p['altitude']) ? (float)$p['altitude'] : null;
+        if ($e !== null && $e > 0 && $e < 9) $e *= 1000;
+        $out[] = [$lat, $lon, $e];
+    }
+    return $out;
+}
+
+/** SOTA Maps hdr_id a track file came from (global library and imported copies are named ..._sotamaps_<id>...). */
+function ge_hdr_from_filename($filename) {
+    return preg_match('/_sotamaps_(\d+)/', (string)$filename, $m) ? (int)$m[1] : 0;
+}
+
+/** Shared GPX file for one SOTA Maps route (written once, then reused by every dashboard). */
+function ge_smp_route_file($sota_ref, array $route) {
+    $base = dirname(ge_store_dir()) . '/sotamaps';
+    if (!is_dir($base)) @mkdir($base, 0755, true);
+    $hdr = (int)($route['hdr_id'] ?? 0);
+    $filename = preg_replace('/[^A-Za-z0-9_-]/', '_', strtoupper($sota_ref)) . '_sotamaps_' . $hdr . '.gpx';
+    $path = $base . '/' . $filename;
+    if (!is_readable($path)) {
+        $seg = array_map(fn($p) => [$p[0], $p[1], $p[2], null], ge_smp_points($route));
+        if (count($seg) < 2) return null;
+        $name = trim(($route['track_title'] ?? $sota_ref) . (!empty($route['callsign']) ? ' (SOTA Maps, ' . strtoupper($route['callsign']) . ')' : ''));
+        if (@file_put_contents($path, ge_build_gpx([$seg], $name)) === false) return null;
+    }
+    return ['path' => $path, 'filename' => $filename];
+}
+
+/** Short names users give tracks ("Gate open"), keyed "v<index>" for saved tracks and "s<hdr_id>" for SOTA Maps routes. */
+function ge_track_names($summit_id, $group_id) {
+    $h = ge_history_load($summit_id, $group_id);
+    return is_array($h['names'] ?? null) ? $h['names'] : [];
+}
+function ge_track_name_set($summit_id, $group_id, $key, $name) {
+    if (!preg_match('/^[vs]\d+$/', $key)) return false;
+    $h = ge_history_load($summit_id, $group_id);
+    $names = is_array($h['names'] ?? null) ? $h['names'] : [];
+    $name = trim(preg_replace('/\s+/', ' ', (string)$name));
+    if ($name === '') unset($names[$key]); else $names[$key] = mb_substr($name, 0, 40);
+    $h['names'] = $names;
+    return ge_history_save($summit_id, $group_id, $h);
+}
+
+/** Make one SOTA Maps route the summit's track (planning numbers come from it). */
+function ge_use_smp_route($db, array $summit, $group_id, $hdr) {
+    $r = ge_smp_routes($summit['sota_ref'] ?? '');
+    $route = null;
+    foreach ($r['routes'] as $t) if ((int)($t['hdr_id'] ?? 0) === (int)$hdr) { $route = $t; break; }
+    if (!$route) return ['ok' => false, 'error' => 'That SOTA Maps route is no longer available'];
+    $f = ge_smp_route_file($summit['sota_ref'], $route);
+    if (!$f) return ['ok' => false, 'error' => 'Could not save that route on the server'];
+    ge_history_note_current($db, (int)$summit['id'], $group_id);
+    $res = ge_apply_file($db, $summit, $group_id, $f['path'], $f['filename'], false,
+                         ['use_for_planning' => true, 'set_start' => empty($summit['trailhead_lat'])]);
+    if (!$res['ok']) return $res;
+    $label = 'SOTA Maps route' . (!empty($route['track_title']) ? ': ' . mb_substr($route['track_title'], 0, 50) : '') . (!empty($route['callsign']) ? ' by ' . strtoupper($route['callsign']) : '');
+    ge_history_add((int)$summit['id'], $group_id, ['label' => $label, 'kind' => 'sotamaps', 'file_path' => $f['path'], 'filename' => $f['filename'],
+                   'points' => (int)$res['stats']['num_points'], 'km' => round((float)$res['stats']['total_distance'], 2)]);
+    summit_log_event($db, (int)$summit['id'], 'GPX track', '', 'Switched to ' . $label);
+    return ['ok' => true];
+}
+
+/** Every track file named in any summit's history (so cleanup tools never treat them as orphans). */
+function ge_history_all_filenames() {
+    $out = [];
+    foreach (glob(ge_history_dir() . '/history_*.json') ?: [] as $p) {
+        $j = json_decode((string)@file_get_contents($p), true);
+        foreach (($j['versions'] ?? []) as $v) if (!empty($v['filename'])) $out[$v['filename']] = true;
+    }
+    return $out;
+}

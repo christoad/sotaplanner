@@ -479,6 +479,9 @@ $gpx_dir      = __DIR__ . '/gpx_files';
 $orphaned_gpx = [];
 if (is_dir($gpx_dir)) {
     $db_files = array_flip($db->query("SELECT filename FROM gpx_tracks")->fetchAll(PDO::FETCH_COLUMN));
+    // Tracks kept in a summit's track history (removed or replaced, still restorable) are not orphans
+    require_once __DIR__ . '/gpx_edit_lib.php';
+    $db_files += ge_history_all_filenames();
     foreach (glob($gpx_dir . '/*.gpx') as $path) {
         $fname = basename($path);
         if (!isset($db_files[$fname]))

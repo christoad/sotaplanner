@@ -61,12 +61,13 @@ return [
             [
                 'title'  => 'Switch tracks and put the original back',
                 'steps'  => [
-                    'On a summit you saved an edit for, scroll to the GPX Track box. Find "Tracks for this summit".',
-                    'Click Show on map on the original track to compare it with your edit.',
-                    'Click Use this track on the original and confirm.',
-                    'Then switch back to your edited one the same way.',
+                    'On a summit you saved an edit for, scroll to the GPX Track box and open the "Track in use" dropdown.',
+                    'Pick the original track. It shows as a dashed purple line on the map so you can compare it with your edit.',
+                    'Click Use this track.',
+                    'Then pick your edited one from the dropdown and click Use this track again.',
+                    'Try a SOTA Maps route from the same dropdown too, and give one a name with Name it (for example "Gate open" for a road that closes in winter).',
                 ],
-                'expect' => 'Each switch changes the distance, climb and hike time on the page, and nothing is lost: every track stays in the list.',
+                'expect' => 'Each switch changes the distance, climb and hike time on the page, and nothing is lost: every track stays in the dropdown, and a name you gave shows first.',
             ],
             [
                 'title'  => 'Bail out without saving',

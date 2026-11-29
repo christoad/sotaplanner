@@ -314,7 +314,8 @@ if (isset($_POST['select_group'])) {
                     $tracks = $db->prepare("SELECT file_path, from_global_library FROM gpx_tracks WHERE summit_id IN ($ph)");
                     $tracks->execute($ids);
                     foreach ($tracks->fetchAll() as $t) {
-                        if (!$t['from_global_library'] && $t['file_path'] && file_exists($t['file_path'])) {
+                        // SOTA Maps route files (gpx_files/sotamaps/) are shared by every dashboard: never delete those
+                        if (!$t['from_global_library'] && $t['file_path'] && strpos($t['file_path'], '/gpx_files/sotamaps/') === false && file_exists($t['file_path'])) {
                             @unlink($t['file_path']);
                         }
                     }
