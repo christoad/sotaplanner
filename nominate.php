@@ -881,6 +881,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
     .nom-btn-row { display: flex; gap: 0.5rem; align-items: center; }
     .nom-btn-row .nom-btn-main { flex: 1; width: auto; height: 40px; }
     .nom-btn-row .nom-btn-more { width: auto; height: 40px; padding: 0 1.75rem; }
+    /* Area tab: the summit list column beside the map is narrow, so the two
+       buttons always stack there ("Save 30 Summits to Dashboard" is too long
+       to sit beside "Save + Add more"). */
+    .nom-btn-row.nom-btn-stack { flex-direction: column; align-items: stretch; }
+    .nom-btn-row.nom-btn-stack .nom-btn-main, .nom-btn-row.nom-btn-stack .nom-btn-more { flex: none; width: 100%; padding: 0 1rem; }
     @media (max-width: 640px) {
       .nom-btn-row { flex-direction: column; align-items: stretch; }
       .nom-btn-row .nom-btn-main, .nom-btn-row .nom-btn-more { flex: none; width: 100%; padding: 0 1rem; }
@@ -2099,7 +2104,7 @@ function renderAreaResults(data) {
     html += '<button type="button" onclick="areaSelectAll(false)" style="background:none; border:none; font-size:0.75rem; color:var(--ink-3); cursor:pointer; font-family:var(--font-sans); padding:0;">None</button>';
     html += '</div></div>';
 
-    html += '<div class="nom-btn-row" style="margin-bottom:0.75rem;">';
+    html += '<div class="nom-btn-row nom-btn-stack" style="margin-bottom:0.75rem;">';
     html += '<button type="button" class="btn btn-primary nom-btn-main" id="area_nominate_btn" onclick="submitAreaSelection(false)" style="height:40px;" disabled>Save 0 Summits to Dashboard</button>';
     html += '<button type="button" class="btn btn-primary nom-btn-more" id="area_nominate_more_btn" onclick="submitAreaSelection(true)" disabled>Save + Add more</button>';
     html += '</div>';
