@@ -287,6 +287,7 @@ session_start();
             <span class="version-badge">Current</span>
         </div>
         <ul>
+            <li>Keep several GPX tracks per summit and switch between them, or add one from SOTA Maps</li>
             <li>Multi-Activate follows loop trails through several summits</li>
             <li>Radio interference (RFI) map for US summits. Source: <a href="https://github.com/km6am/sota-rf" target="_blank" rel="noopener">Summit RFI by KM6AM</a>, from FCC, NOAA and USGS data</li>
             <li>Advisory Notices: warn others about a summit</li>

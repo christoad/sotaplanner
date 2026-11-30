@@ -121,6 +121,23 @@ function betaFeedbackAdd($db, $callsign, $feature_key, $test_case, $message, $pa
     return [true, null];
 }
 
+/** A tester changes one of their own messages. It shows as new (and Edited) in the Admin Mode inbox again. */
+function betaFeedbackEdit($db, $callsign, $id, $message) {
+    $message = trim(str_replace("\r\n", "\n", (string)$message));
+    if ($message === '') return [false, 'Write a few words first, or delete the message instead.'];
+    if (mb_strlen($message) > BETA_FEEDBACK_MAX_LEN) return [false, 'That is too long (' . BETA_FEEDBACK_MAX_LEN . ' characters at most).'];
+    $st = $db->prepare("UPDATE beta_feedback SET message = ?, edited_at = NOW(), read_at = NULL WHERE id = ? AND callsign = ?");
+    $st->execute([$message, (int)$id, $callsign]);
+    return $st->rowCount() ? [true, null] : [false, 'That message could not be found.'];
+}
+
+/** A tester deletes one of their own messages. */
+function betaFeedbackDelete($db, $callsign, $id) {
+    $st = $db->prepare("DELETE FROM beta_feedback WHERE id = ? AND callsign = ?");
+    $st->execute([(int)$id, $callsign]);
+    return $st->rowCount() > 0;
+}
+
 /** Number of messages Admin Mode has not seen yet (0 when the table is missing). */
 function betaFeedbackUnreadCount($db = null) {
     static $n = null;

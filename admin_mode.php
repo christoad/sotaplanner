@@ -1354,6 +1354,27 @@ select.form-input { cursor: pointer; }
                 <a href="mailto:?bcc=<?= htmlspecialchars(implode(',', array_map('rawurlencode', $beta_emails))) ?>&amp;subject=<?= rawurlencode('SOTAplanner beta') ?>">Email all testers (BCC)</a>
             <?php endif; ?>
         </p>
+        <?php if ($beta_emails): ?>
+        <div class="card" style="margin-top:var(--sp-4);">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); margin-bottom:var(--sp-2);">
+                <strong style="font-size:0.9rem;">All tester emails (<?= count($beta_emails) ?>)</strong>
+                <button type="button" class="btn btn-primary btn-sm" id="betaEmailsCopy">Copy</button>
+            </div>
+            <textarea id="betaEmails" class="form-input" readonly rows="3" style="width:100%; font-family:var(--font-mono); font-size:0.8rem; resize:vertical;" onclick="this.select()"><?= htmlspecialchars(implode(', ', $beta_emails)) ?></textarea>
+            <p class="muted" style="font-size:0.78rem; margin-top:var(--sp-2);">Paste into the BCC field of a new email so testers don't see each other's addresses.</p>
+        </div>
+        <script>
+        (function () {
+            var b = document.getElementById('betaEmailsCopy'), t = document.getElementById('betaEmails');
+            b.addEventListener('click', function () {
+                t.select();
+                var done = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1800); };
+                if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(done, function () { document.execCommand('copy'); done(); });
+                else { document.execCommand('copy'); done(); }
+            });
+        })();
+        </script>
+        <?php endif; ?>
         <?php endif; ?>
         <?php endif; ?>
 

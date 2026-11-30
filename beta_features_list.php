@@ -65,9 +65,11 @@ return [
                     'Pick the original track. It shows as a dashed purple line on the map so you can compare it with your edit.',
                     'Click Use this track.',
                     'Then pick your edited one from the dropdown and click Use this track again.',
-                    'Try a SOTA Maps route from the same dropdown too, and give one a name with Name it (for example "Gate open" for a road that closes in winter).',
+                    'Click + Add at the top of the GPX Track box, click a SOTA Maps route to see it on the map, and click Use this route.',
+                    'Give the track in use a name with Name it (for example "Gate open" for a road that closes in winter).',
+                    'On a summit with no track, check that the GPX Track box offers SOTA Maps routes and a place to drop a GPX file straight away.',
                 ],
-                'expect' => 'Each switch changes the distance, climb and hike time on the page, and nothing is lost: every track stays in the dropdown, and a name you gave shows first.',
+                'expect' => 'Each switch changes the distance, climb and hike time on the page, and nothing is lost: every track you have used stays in the dropdown, and a name you gave shows first.',
             ],
             [
                 'title'  => 'Bail out without saving',

@@ -44,6 +44,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fb_message'])) {
     $fb_error = $err; $fb_error_key = $key;
     $fb_old = ['message' => (string)($_POST['fb_message'] ?? ''), 'case' => (string)($_POST['fb_case'] ?? ''), 'page' => (string)($_POST['fb_page'] ?? '')];
 }
+// ── Edit or delete one of your own messages (to clarify or take it back) ──
+$fb_edit_error = null; $fb_edit_id = 0; $fb_edit_old = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fb_delete_id'])) {
+    try { betaFeedbackDelete($db, $author, (int)$_POST['fb_delete_id']); } catch (Exception $e) {}
+    header('Location: beta.php?fb_done=deleted#fb-mine');
+    exit;
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fb_edit_id'])) {
+    $fb_edit_id = (int)$_POST['fb_edit_id'];
+    try {
+        [$ok, $err] = betaFeedbackEdit($db, $author, $fb_edit_id, $_POST['fb_edit_message'] ?? '');
+    } catch (Exception $e) {
+        $ok = false; $err = 'Your change could not be saved right now. Please try again later.';
+    }
+    if ($ok) {
+        header('Location: beta.php?fb_done=edited#fb-mine');
+        exit;
+    }
+    $fb_edit_error = $err; $fb_edit_old = (string)($_POST['fb_edit_message'] ?? '');
+}
+$fb_done = in_array($_GET['fb_done'] ?? '', ['edited', 'deleted'], true) ? $_GET['fb_done'] : '';
 $fb_sent = preg_replace('/[^a-z0-9_]/', '', (string)($_GET['sent'] ?? ''));
 // Where the tester came from (the GPX editor link passes the summit), stored with the message
 $fb_ctx = $fb_old['page'] ?? mb_substr(trim((string)($_GET['ctx'] ?? '')), 0, 200);
@@ -86,7 +107,7 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
     ob_start(); ?>
     <div class="fb" id="fb-<?= $h($key) ?>">
       <?php if ($fb_sent === $key): ?>
-        <div class="fb-sent">Thanks, your feedback was sent to Chris. Send more any time.</div>
+        <div class="fb-sent">Thanks, your feedback was sent to Chris. Send more any time. To add to it or fix it, use Edit under <a href="#fb-mine">Feedback you've sent</a>.</div>
       <?php endif; ?>
       <?php if ($mine && $fb_error): ?>
         <div class="fb-error"><?= $h($fb_error) ?></div>
@@ -297,6 +318,17 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
     .fb-about { background: var(--bg-2); color: var(--ink-2); border-radius: var(--r-sm); padding: 0.05rem 0.4rem; font-weight: 500; }
     .fb-new { background: var(--blue); color: #fff; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; border-radius: 3px; padding: 0.08rem 0.35rem; }
     .fb-text { font-size: 0.9rem; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .fb-text[hidden], .fb-editf[hidden] { display: none; }
+    .fb-edited { background: var(--orange-bg); color: oklch(45% 0.12 58); font-size: 0.6rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; border-radius: 3px; padding: 0.08rem 0.35rem; }
+    .fb-own { margin-left: auto; display: inline-flex; align-items: center; gap: 0.15rem; }
+    .fb-own form { display: inline; }
+    .fb-link { border: none; background: none; cursor: pointer; font-family: var(--font-sans); font-size: 0.78rem; font-weight: 500; color: var(--blue); padding: 0.15rem 0.35rem; border-radius: var(--r-sm); }
+    .fb-link:hover { background: var(--blue-bg); }
+    .fb-link-del { color: var(--ink-3); }
+    .fb-link-del:hover { color: oklch(52% 0.16 22); background: oklch(96% 0.04 22); }
+    .fb-editf { margin-top: 0.4rem; }
+    .btn-ghost-sm { margin-top: 0; cursor: pointer; background: transparent; color: var(--ink-2); border: 1px solid var(--border); }
+    .btn-ghost-sm:hover { background: var(--bg-2); color: var(--ink); }
     .fb-extra { font-size: 0.75rem; color: var(--ink-3); margin-top: 0.3rem; }
     .fb-extra a { color: var(--blue); }
     .card-inbox { border-color: oklch(80% 0.08 240); box-shadow: 0 0 0 3px var(--blue-bg); scroll-margin-top: 80px; }
@@ -379,6 +411,7 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
               <span><?= $h(date('M j, Y g:i a', strtotime($r['created_at']))) ?></span>
               <span class="fb-about"><?= $h($fb_about($r)) ?></span>
               <?php if ($r['read_at'] === null): ?><span class="fb-new">New</span><?php endif; ?>
+              <?php if (!empty($r['edited_at'])): ?><span class="fb-edited">Edited <?= $h(date('M j g:i a', strtotime($r['edited_at']))) ?></span><?php endif; ?>
             </div>
             <div class="fb-text"><?= $h($r['message']) ?></div>
             <?php $extra = [];
@@ -458,17 +491,40 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
     <?= $fb_form('general', []) ?>
   </div>
 
-  <?php if ($my_feedback): ?>
-    <div class="section-label">Feedback you've sent</div>
+  <?php if ($my_feedback || $fb_done): ?>
+    <div class="section-label" id="fb-mine">Feedback you've sent</div>
     <div class="card">
+      <?php if ($fb_done === 'edited'): ?><div class="fb-sent">Your change was saved and sent to Chris.</div><?php endif; ?>
+      <?php if ($fb_done === 'deleted'): ?><div class="fb-sent">That message was deleted.</div><?php endif; ?>
+      <?php if (!$my_feedback): ?><p class="fb-hint">Nothing here any more.</p><?php endif; ?>
       <ul class="fb-list">
-        <?php foreach ($my_feedback as $r): ?>
-          <li class="fb-item">
+        <?php foreach ($my_feedback as $r): $rid = (int)$r['id']; $editing = $fb_edit_id === $rid && $fb_edit_error; ?>
+          <li class="fb-item" id="fb-m<?= $rid ?>">
             <div class="fb-meta">
               <span><?= $h(date('M j, Y g:i a', strtotime($r['created_at']))) ?></span>
               <span class="fb-about"><?= $h($fb_about($r)) ?></span>
+              <?php if (!empty($r['edited_at'])): ?><span class="fb-edited">Edited</span><?php endif; ?>
+              <span class="fb-own">
+                <button type="button" class="fb-link" data-edit="<?= $rid ?>">Edit</button>
+                <form method="POST" onsubmit="return confirm('Delete this message? Chris will no longer see it.')">
+                  <input type="hidden" name="fb_delete_id" value="<?= $rid ?>">
+                  <button type="submit" class="fb-link fb-link-del">Delete</button>
+                </form>
+              </span>
             </div>
-            <div class="fb-text"><?= $h($r['message']) ?></div>
+            <div class="fb-text"<?= $editing ? ' hidden' : '' ?>><?= $h($r['message']) ?></div>
+            <form method="POST" class="fb-editf" action="beta.php#fb-m<?= $rid ?>"<?= $editing ? '' : ' hidden' ?>>
+              <?php if ($editing): ?><div class="fb-error"><?= $h($fb_edit_error) ?></div><?php endif; ?>
+              <input type="hidden" name="fb_edit_id" value="<?= $rid ?>">
+              <textarea class="fb-input fb-msg" name="fb_edit_message" rows="4" maxlength="<?= BETA_FEEDBACK_MAX_LEN ?>" required aria-label="Edit your feedback"><?= $h($editing ? $fb_edit_old : $r['message']) ?></textarea>
+              <div class="fb-foot">
+                <span class="fb-count" data-max="<?= BETA_FEEDBACK_MAX_LEN ?>"></span>
+                <span style="display:flex; gap:0.4rem;">
+                  <button type="button" class="btn btn-ghost-sm" data-cancel="<?= $rid ?>">Cancel</button>
+                  <button type="submit" class="btn btn-send">Save changes</button>
+                </span>
+              </div>
+            </form>
           </li>
         <?php endforeach; ?>
       </ul>
@@ -510,6 +566,21 @@ document.querySelectorAll('.fb form').forEach(function (form) {
   function upd() { var left = max - ta.value.length; out.textContent = left < 500 ? left + ' characters left' : ''; }
   ta.addEventListener('input', upd); upd();
   form.addEventListener('submit', function () { var b = form.querySelector('.btn-send'); b.disabled = true; b.textContent = 'Sending...'; });
+});
+// Your own messages: Edit opens the text in place, Cancel puts it back
+document.querySelectorAll('.fb-editf').forEach(function (form) {
+  var li = form.closest('.fb-item'), text = li.querySelector('.fb-text'), ta = form.querySelector('.fb-msg'), out = form.querySelector('.fb-count');
+  var orig = ta.value, max = +out.getAttribute('data-max');
+  function upd() { var left = max - ta.value.length; out.textContent = left < 500 ? left + ' characters left' : ''; }
+  ta.addEventListener('input', upd); upd();
+  li.querySelector('[data-edit]').addEventListener('click', function () {
+    text.hidden = true; form.hidden = false; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  });
+  form.querySelector('[data-cancel]').addEventListener('click', function () {
+    ta.value = orig; upd(); form.hidden = true; text.hidden = false;
+    var err = form.querySelector('.fb-error'); if (err) err.remove();
+  });
+  form.addEventListener('submit', function () { var b = form.querySelector('.btn-send'); b.disabled = true; b.textContent = 'Saving...'; });
 });
 // Open the matching test case's feedback box when coming from a feature (beta.php?ctx=...#fb-key)
 if (location.hash.indexOf('#fb-') === 0) {
