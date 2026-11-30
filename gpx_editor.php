@@ -549,7 +549,8 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
       <input type="text" id="optLabel" maxlength="80" placeholder="e.g. Trimmed the drive home" style="width:100%; padding:0.5rem 0.65rem; border:1px solid var(--border); border-radius:var(--r-md); font-family:var(--font-sans); font-size:0.85rem;">
     </div>
     <div class="warn" id="saveWarn" style="display:none;"></div>
-    <p class="help">The summit keeps every earlier version. You can restore the original from Saved versions at any time.</p>
+    <p class="help">The summit keeps every earlier version. You can restore the original from Saved versions at any time.
+      Your edit (with your callsign and note) is also offered to every SOTAplanner user who has this summit. It only replaces their track if they choose it.</p>
     <div class="btn-row" style="justify-content:flex-end; margin-top:var(--sp-4);">
       <button class="btn btn-ghost" data-act="save-cancel">Cancel</button>
       <button class="btn btn-ghost" data-act="save-exit" id="btnSaveExit">Save and exit</button>

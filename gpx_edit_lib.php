@@ -518,6 +518,70 @@ function ge_use_smp_route($db, array $summit, $group_id, $hdr) {
     return ['ok' => true];
 }
 
+/**
+ * Edits shared with everyone (Chris, 2026-11-29: "edited GPX tracks should be available to all users on the site").
+ * Every dashboard that has the same SOTA summit offers one edit: the edited track it uses now, else its newest edit.
+ * Nothing changes on another dashboard until its user picks the edit (Add panel on the summit page).
+ * Key "e<summit_id>-<index>" points at that dashboard's history entry.
+ */
+function ge_shared_edits($db, $sota_ref, $exclude_summit_id = 0) {
+    if (!$sota_ref) return [];
+    $st = $db->prepare("SELECT id, planning_group_id FROM summits WHERE sota_ref = ?");
+    $st->execute([$sota_ref]);
+    $out = []; $seen = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $s) {
+        if ((int)$s['id'] === (int)$exclude_summit_id) continue;
+        $h = ge_history_load((int)$s['id'], (int)$s['planning_group_id']);
+        $pick = null;
+        foreach ($h['versions'] as $i => $v) {
+            $kind = $v['kind'] ?? ge_track_kind($v['filename'] ?? '', !empty($v['from_global']));
+            if ($kind !== 'edited' || empty($v['file_path']) || !is_readable($v['file_path'])) continue;
+            if (!empty($v['shared_from'])) continue;           // a copy of someone else's edit: list the original only
+            if ($h['current'] === $i) { $pick = $i; break; }
+            $pick = $i;                                         // newest edit so far
+        }
+        if ($pick === null) continue;
+        $v = $h['versions'][$pick];
+        if (isset($seen[$v['file_path']])) continue;
+        $seen[$v['file_path']] = true;
+        $names = is_array($h['names'] ?? null) ? $h['names'] : [];
+        $out[] = ['key' => 'e' . (int)$s['id'] . '-' . $pick, 'file_path' => $v['file_path'], 'filename' => $v['filename'] ?? basename($v['file_path']),
+                  'label' => $v['label'] ?? 'Edited track', 'name' => $names['v' . $pick] ?? '', 'by' => (string)($v['saved_by'] ?? ''),
+                  'at' => (string)($v['saved_at'] ?? ''), 'km' => $v['km'] ?? null, 'points' => $v['points'] ?? null];
+    }
+    usort($out, fn($a, $b) => strcmp($b['at'], $a['at']));
+    return $out;
+}
+
+/** One shared edit by key, only when it belongs to the same SOTA summit. */
+function ge_shared_edit_get($db, $sota_ref, $key) {
+    if (!$sota_ref || !preg_match('/^e(\d+)-(\d+)$/', (string)$key, $m)) return null;
+    $st = $db->prepare("SELECT id, planning_group_id, sota_ref FROM summits WHERE id = ?");
+    $st->execute([(int)$m[1]]);
+    $s = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$s || strcasecmp((string)$s['sota_ref'], (string)$sota_ref) !== 0) return null;
+    $v = ge_history_load((int)$s['id'], (int)$s['planning_group_id'])['versions'][(int)$m[2]] ?? null;
+    if (!$v || ($v['kind'] ?? ge_track_kind($v['filename'] ?? '', !empty($v['from_global']))) !== 'edited' || empty($v['file_path']) || !is_readable($v['file_path'])) return null;
+    return $v;
+}
+
+/** Use someone else's edit on this dashboard (their file is shared, never copied or changed). */
+function ge_use_shared_edit($db, array $summit, $group_id, $key) {
+    $v = ge_shared_edit_get($db, $summit['sota_ref'] ?? '', $key);
+    if (!$v) return ['ok' => false, 'error' => 'That edited track is no longer available'];
+    ge_history_note_current($db, (int)$summit['id'], $group_id);
+    $res = ge_apply_file($db, $summit, $group_id, $v['file_path'], $v['filename'] ?? basename($v['file_path']), false,
+                         ['use_for_planning' => true, 'set_start' => empty($summit['trailhead_lat'])]);
+    if (!$res['ok']) return $res;
+    $by = (string)($v['saved_by'] ?? '');
+    ge_history_add((int)$summit['id'], $group_id, ['label' => mb_substr((string)($v['label'] ?? 'Edited track'), 0, 120), 'kind' => 'edited',
+                   'file_path' => $v['file_path'], 'filename' => $v['filename'] ?? basename($v['file_path']),
+                   'saved_by' => $by, 'saved_at' => (string)($v['saved_at'] ?? date('Y-m-d H:i:s')), 'shared_from' => (string)$key,
+                   'points' => (int)$res['stats']['num_points'], 'km' => round((float)$res['stats']['total_distance'], 2)]);
+    summit_log_event($db, (int)$summit['id'], 'GPX track', '', 'Switched to a track edited by ' . ($by ?: 'another user'));
+    return ['ok' => true];
+}
+
 /** Every track file named in any summit's history (so cleanup tools never treat them as orphans). */
 function ge_history_all_filenames() {
     $out = [];

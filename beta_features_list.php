@@ -7,6 +7,7 @@
  *          'public'   graduated to everyone; drop it from the list (or keep briefly as a thank-you)
  * since:   date it opened to testers (YYYY-MM-DD), for 'testing'
  * where:   ['text' => 'button label', 'url' => 'page.php'] where testers start, optional
+ * video:   ['youtube' => '<video id>', 'title' => '...'], optional walkthrough shown under the summary
  * focus:   what we most want to hear about (short bullets)
  * cases:   specific test cases: title, steps (list), expect (what should happen)
  *
@@ -20,8 +21,10 @@ return [
         'status'  => 'testing',
         'since'   => '2026-11-29',
         'summary' => 'Fix a summit\'s track right inside SOTAplanner: trim the drive home off the end, erase a wrong turn, re-route a bad section, '
-                   . 'or draw a track where none exists, following the trails on the map. Saving changes only your own dashboard\'s copy, '
-                   . 'and the track as it was before is kept, so you can always put it back.',
+                   . 'or draw a track where none exists, following the trails on the map. Saving changes the track on your dashboard, '
+                   . 'and the track as it was before is kept, so you can always put it back. Your edit is also offered to every SOTAplanner user '
+                   . 'who has that summit (under + Add in the GPX Track box), so one good cleanup helps everyone.',
+        'video'   => ['youtube' => 'XiXaAilf23I', 'title' => 'Watch the walkthrough: the GPX editor in action'],
         'where'   => ['text' => 'Open your dashboard', 'url' => 'index.php'],
         'focus'   => [
             'Could you draw a believable track for a summit that had none? How long did it take?',
@@ -68,6 +71,7 @@ return [
                     'Click + Add at the top of the GPX Track box, click a SOTA Maps route to see it on the map, and click Use this route.',
                     'Give the track in use a name with Name it (for example "Gate open" for a road that closes in winter).',
                     'On a summit with no track, check that the GPX Track box offers SOTA Maps routes and a place to drop a GPX file straight away.',
+                    'On a summit another tester has edited, open + Add and look under "Edited by SOTAplanner users". Preview their edit and try Use this track.',
                 ],
                 'expect' => 'Each switch changes the distance, climb and hike time on the page, and nothing is lost: every track you have used stays in the dropdown, and a name you gave shows first.',
             ],

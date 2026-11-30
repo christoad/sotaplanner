@@ -317,6 +317,9 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
     .fb-who { font-family: var(--font-mono); font-weight: 600; font-size: 0.85rem; color: var(--ink); }
     .fb-about { background: var(--bg-2); color: var(--ink-2); border-radius: var(--r-sm); padding: 0.05rem 0.4rem; font-weight: 500; }
     .fb-new { background: var(--blue); color: #fff; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; border-radius: 3px; padding: 0.08rem 0.35rem; }
+    .feat-video { position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 0.25rem 0 0.4rem; border-radius: var(--r-md); overflow: hidden; background: #141311; border: 1px solid var(--border); }
+    .feat-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .feat-video-cap { font-size: 0.8rem; color: var(--ink-3); margin-bottom: 1rem; }
     .fb-text { font-size: 0.9rem; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
     .fb-text[hidden], .fb-editf[hidden] { display: none; }
     .fb-edited { background: var(--orange-bg); color: oklch(45% 0.12 58); font-size: 0.6rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; border-radius: 3px; padding: 0.08rem 0.35rem; }
@@ -447,6 +450,13 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
         <?php endif; ?>
       </div>
       <p class="feat-summary"><?= $h($f['summary']) ?></p>
+      <?php if (!empty($f['video']['youtube']) && preg_match('/^[A-Za-z0-9_-]{6,20}$/', $f['video']['youtube'])): ?>
+        <div class="feat-video">
+          <iframe src="https://www.youtube-nocookie.com/embed/<?= $h($f['video']['youtube']) ?>?rel=0" title="<?= $h($f['video']['title'] ?? 'Video walkthrough') ?>"
+                  loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        </div>
+        <?php if (!empty($f['video']['title'])): ?><p class="feat-video-cap"><?= $h($f['video']['title']) ?> &middot; <a href="https://youtu.be/<?= $h($f['video']['youtube']) ?>" target="_blank" rel="noopener">Open on YouTube</a></p><?php endif; ?>
+      <?php endif; ?>
       <?php if (!empty($f['where']['url'])): ?>
         <a class="btn" href="<?= $h($f['where']['url']) ?>"><?= $h($f['where']['text'] ?? 'Try it') ?></a>
       <?php endif; ?>

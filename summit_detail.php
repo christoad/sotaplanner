@@ -98,7 +98,8 @@ if (isset($_GET['track_routes']) || isset($_GET['track_points']) || isset($_GET[
     if (isset($_GET['track_points'])) {
         header('Content-Type: application/json');
         $h = ge_history_load($summit_id, $tgid);
-        $v = preg_match('/^v(\d+)$/', (string)$_GET['track_points'], $m) ? ($h['versions'][(int)$m[1]] ?? null) : null;
+        $tp = (string)$_GET['track_points'];
+        $v = preg_match('/^v(\d+)$/', $tp, $m) ? ($h['versions'][(int)$m[1]] ?? null) : ge_shared_edit_get($db, $ts['sota_ref'] ?? '', $tp);
         if (!$v || !is_readable($v['file_path'] ?? '')) { echo json_encode(['ok' => false]); exit; }
         $segs = ge_read_segments($v['file_path']);
         $n = 0; foreach ($segs as $sg) $n += count($sg);
@@ -113,6 +114,8 @@ if (isset($_GET['track_routes']) || isset($_GET['track_points']) || isset($_GET[
     if (preg_match('/^v(\d+)$/', $key, $m)) {
         $v = ge_history_load($summit_id, $tgid)['versions'][(int)$m[1]] ?? null;
         if ($v) { $file = $v['file_path']; $label = $v['label'] ?? 'track'; }
+    } elseif (($v = ge_shared_edit_get($db, $ts['sota_ref'] ?? '', $key))) {
+        $file = $v['file_path']; $label = 'edited by ' . ($v['saved_by'] ?? 'a user');
     } elseif (preg_match('/^s(\d+)$/', $key, $m) && ($t = $find_route((int)$m[1]))) {
         $f = ge_smp_route_file($ts['sota_ref'], $t);
         if ($f) { $file = $f['path']; $label = 'SOTA Maps ' . ($t['track_title'] ?? ''); }
@@ -343,6 +346,7 @@ if (isset($_POST['use_track']) && $current_group) {
     if (!$srow) $r = ['ok' => false, 'error' => 'Summit not found'];
     elseif (preg_match('/^v(\d+)$/', $key, $m)) $r = ge_restore($db, $srow, (int)$srow['planning_group_id'], (int)$m[1], ['use_for_planning' => true, 'set_start' => false]);
     elseif (preg_match('/^s(\d+)$/', $key, $m)) $r = ge_use_smp_route($db, $srow, (int)$srow['planning_group_id'], (int)$m[1]);
+    elseif (preg_match('/^e\d+-\d+$/', $key)) $r = ge_use_shared_edit($db, $srow, (int)$srow['planning_group_id'], $key);
     else $r = ['ok' => false, 'error' => 'Pick a track first'];
     if ($r['ok']) $db->prepare("UPDATE summits SET gpx_opted_out = 0 WHERE id = ?")->execute([$summit_id]);
     header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . ($r['ok'] ? "&track_switched=1" : "&track_error=" . urlencode($r['error'])) . "#gpx-card");
@@ -2107,6 +2111,9 @@ if ($tl_show) {
         }
         unset($t);
         $gx_has    = (bool)$gx_tracks;
+        // Edits saved by other dashboards that have this summit (shared with everyone)
+        $gx_shared = ge_shared_edits($db, $summit['sota_ref'] ?? '', $summit_id);
+        $gx_local_paths = array_flip(array_filter(array_map(fn($v) => $v['file_path'] ?? '', $gx_hist['versions'])));
         $gx_select = $gx_has && (count($gx_tracks) > 1 || !$gx_cur);
         $gx_track_type_label = ['ascent' => 'Ascent only', 'descent' => 'Descent only', 'round-trip' => 'Round-trip'][$track_type ?? 'round-trip'] ?? 'Round-trip';
         $gx_plus = '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
@@ -2124,10 +2131,35 @@ if ($tl_show) {
             <div class="gx-add-head"><span>Add a track</span><button type="button" class="gx-x" id="gxAddX" aria-label="Close">
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
           <?php else: ?>
-            <p class="gx-lead">No track for this summit yet. Pick a route from SOTA Maps or add your own GPX file.</p>
+            <p class="gx-lead"><?= $gx_shared ? 'No track for this summit yet. Use one another SOTAplanner user edited, pick a route from SOTA Maps, or add your own GPX file.' : 'No track for this summit yet. Pick a route from SOTA Maps or add your own GPX file.' ?></p>
+          <?php endif; ?>
+          <?php if ($gx_shared): ?>
+            <div class="gx-label">Edited by SOTAplanner users</div>
+            <div class="gx-smp" id="gxShared">
+              <?php foreach ($gx_shared as $e):
+                $e_in_use = $gx_cur_path !== '' && $e['file_path'] === $gx_cur_path;
+                $e_linked = isset($gx_local_paths[$e['file_path']]);
+                $e_meta = implode(' · ', array_filter([$gx_dist($e['km']), $e['by'] ? 'by ' . $e['by'] : '', $e['at'] ? date('M j, Y', strtotime($e['at'])) : '', $e['points'] ? $e['points'] . ' points' : ''])); ?>
+                <div class="gx-smp-row" data-k="<?= htmlspecialchars($e['key']) ?>">
+                  <button type="button" class="gx-smp-pick" aria-label="Show this edited track on the map">
+                    <span class="gx-smp-t"><span><?= htmlspecialchars($e['name'] ?: $e['label']) ?></span>
+                      <?php if ($e_in_use): ?><span class="gx-tag">In use</span><?php elseif ($e_linked): ?><span class="gx-tag gx-tag-list">In your list</span><?php endif; ?></span>
+                    <span class="gx-smp-m" style="display:block;"><?= htmlspecialchars($e_meta) ?></span>
+                  </button>
+                  <div class="gx-smp-act">
+                    <?php if ($e_in_use): ?>
+                      <span class="gx-smp-m">This edit is the track in use.</span>
+                    <?php else: ?>
+                      <form method="POST" style="display:inline;"><input type="hidden" name="use_track" value="<?= htmlspecialchars($e['key']) ?>"><button type="submit" class="btn btn-primary btn-sm">Use this track</button></form>
+                    <?php endif; ?>
+                    <a class="btn btn-ghost btn-sm" href="summit_detail.php?id=<?= (int)$summit_id ?>&amp;track_download=<?= urlencode($e['key']) ?>">Download</a>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
           <?php endif; ?>
           <?php if (!empty($summit['sota_ref'])): ?>
-            <div class="gx-label">From SOTA Maps</div>
+            <div class="gx-label"<?= $gx_shared ? ' style="margin-top:0.8rem;"' : '' ?>>From SOTA Maps</div>
             <div class="gx-smp" id="gxSmp"><div class="gx-smp-msg">Looking for routes on SOTA Maps...</div></div>
             <div class="gx-or"><span>or upload your own</span></div>
           <?php endif; ?>
@@ -2159,6 +2191,10 @@ if ($tl_show) {
             <div class="gx-title" id="gxTitle" data-hdr="<?= (int)$gx_cur['hdr'] ?>" data-named="<?= $gx_cur['name'] ? 1 : 0 ?>"><?= htmlspecialchars($gx_cur['title'] . ($gx_cur['km'] !== null ? ' · ' . $gx_dist($gx_cur['km']) : '')) ?></div>
           <?php endif; ?>
           <div class="gx-meta" id="gxMeta"><?= htmlspecialchars($gx_cur['meta'] ?? '') ?></div>
+          <?php $gx_new_edits = count(array_filter($gx_shared, fn($e) => !isset($gx_local_paths[$e['file_path']])));
+          if ($gx_new_edits): ?>
+            <button type="button" class="gx-newedits" id="gxNewEdits"><?= $gx_new_edits ?> edited version<?= $gx_new_edits === 1 ? '' : 's' ?> from other SOTAplanner users &rsaquo;</button>
+          <?php endif; ?>
 
           <div class="gx-switch" id="gxSwitch" hidden>
             <form method="POST" style="display:inline;">
@@ -2233,6 +2269,8 @@ if ($tl_show) {
         .gx-drop { padding:1rem; }
         .gx-select { width:100%; padding:0.5rem 0.6rem; border:1px solid var(--border-2); border-radius:var(--r-md); font-family:var(--font-sans); font-size:0.84rem; color:var(--ink); background:var(--surface); }
         .gx-select:focus { outline:none; border-color:var(--accent); }
+        .gx-newedits { display:block; margin-top:0.4rem; border:none; background:none; padding:0; font-family:var(--font-sans); font-size:0.76rem; font-weight:500; color:var(--blue); cursor:pointer; text-align:left; }
+        .gx-newedits:hover { text-decoration:underline; }
         .gx-title { font-size:0.88rem; font-weight:600; color:var(--ink); line-height:1.35; }
         .gx-meta { font-size:0.74rem; color:var(--ink-3); margin-top:0.3rem; line-height:1.4; min-height:1em; }
         .gx-switch { margin-top:0.6rem; padding:0.6rem 0.7rem; border-radius:var(--r-md); background:oklch(95% 0.04 305); border:1px solid oklch(84% 0.07 305); }
@@ -2314,6 +2352,8 @@ if ($tl_show) {
         if (addBtn) {
           addBtn.addEventListener('click', function () { setAdd(add.hidden); });
           document.getElementById('gxAddX').addEventListener('click', function () { setAdd(false); addBtn.focus(); });
+          var ne = document.getElementById('gxNewEdits');
+          if (ne) ne.addEventListener('click', function () { setAdd(true); var g = document.getElementById('gxShared'); if (g) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
           document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !add.hidden) { setAdd(false); addBtn.focus(); } });
         }
 
@@ -2324,9 +2364,15 @@ if ($tl_show) {
           smpSel = row && row !== smpSel ? row : null;
           if (!smpSel) { if (!sel || sel.value === cur) clearPreview(); return; }
           smpSel.classList.add('sel');
-          var t = routes[smpSel.getAttribute('data-k')];
+          var k = smpSel.getAttribute('data-k'), t = routes[k], me = smpSel;
           if (t) drawPreview([t.preview]);
+          else if (k.charAt(0) === 'e') fetch('summit_detail.php?id=' + SID + '&track_points=' + encodeURIComponent(k), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); }).then(function (d) { if (d.ok && smpSel === me) drawPreview(d.segs); }).catch(function () {});
         }
+        // Edits by other users are listed by the page itself
+        card.querySelectorAll('#gxShared .gx-smp-row').forEach(function (row) {
+          row.querySelector('.gx-smp-pick').addEventListener('click', function () { pickRoute(row); });
+        });
         function renderRoutes(d) {
           list.innerHTML = '';
           (d.routes || []).forEach(function (t) {
