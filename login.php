@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $callsign = strtoupper(trim($_POST['callsign'] ?? ''));
 
         if ($callsign !== '' && preg_match('/^[A-Z0-9]{3,10}$/', $callsign)) {
+            session_regenerate_id(true); // fresh session ID at sign-in
             $_SESSION['sota_callsign']   = $callsign;
             $_SESSION['sota_login_type'] = 'early_access';
 
@@ -106,6 +107,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $sota_oauth_enabled = defined('SOTA_CLIENT_ID') && SOTA_CLIENT_ID !== '';
+
+// SOTA SSO outage notice: shown while this flag file exists on the server (outside every
+// deploy, shared by production and staging). Create it when SSO is down, delete it when
+// SSO is back. If the file has text in it, that text replaces the default message.
+$sso_outage_file = '/home/chrisr069/sota_sso_outage.txt';
+$sso_outage_msg  = '';
+if (is_file($sso_outage_file)) {
+    $sso_outage_msg = trim((string)@file_get_contents($sso_outage_file));
+    if ($sso_outage_msg === '') {
+        $sso_outage_msg = "SOTA's login service is down right now, so signing in will not work until SOTA brings it back. This is on SOTA's side and affects every site that uses SOTA login. We check it every few minutes, and this notice disappears as soon as it is working again.";
+    }
+}
 
 // Count summits ready to activate:
 // 1. Global GPX library tracks that have a trailhead
@@ -252,6 +265,20 @@ try {
             text-align: center;
         }
         .safety-note strong { display: block; margin-bottom: 0.25rem; font-size: 0.8rem; color: #3f3219; }
+
+        .sso-outage {
+            background: #fff4e5;
+            border: 1px solid #f0b866;
+            border-left: 4px solid #d97706;
+            color: #6b4206;
+            padding: 0.8rem 0.95rem;
+            border-radius: 8px;
+            font-size: 0.84rem;
+            line-height: 1.5;
+            margin-bottom: 1rem;
+            text-align: left;
+        }
+        .sso-outage strong { display: block; color: #8a4b00; margin-bottom: 0.2rem; }
 
         .sota-btn {
             display: flex;
@@ -456,6 +483,13 @@ try {
 
         <?php if ($error): ?>
             <div class="error-msg"><?= htmlspecialchars($error) ?></div>
+        <?php endif; ?>
+
+        <?php if ($sso_outage_msg !== ''): ?>
+            <div class="sso-outage" role="status">
+                <strong>SOTA login is down</strong>
+                <?= htmlspecialchars($sso_outage_msg) ?>
+            </div>
         <?php endif; ?>
 
         <?php if ($sota_oauth_enabled): ?>

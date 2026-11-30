@@ -102,6 +102,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
 // ── AJAX: nominate one summit + check activation history ─────────────────────
 if (isset($_GET['action']) && $_GET['action'] === 'nominate_one') {
     header('Content-Type: application/json');
+    if (isCrossSiteRequest()) { http_response_code(403); echo json_encode(['error' => 'Please use SOTAplanner itself for this.']); exit; }
     $db            = getDbConnection();
     $current_group = getCurrentPlanningGroup($db);
     if (!$current_group) { echo json_encode(['error' => 'No active group']); exit; }
@@ -273,6 +274,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'nominate_one') {
 // Returns need_address=true if the dashboard has no address to calculate from.
 if (isset($_GET['action']) && $_GET['action'] === 'bulk_drive_times') {
     header('Content-Type: application/json');
+    if (isCrossSiteRequest()) { http_response_code(403); echo json_encode(['error' => 'Please use SOTAplanner itself for this.']); exit; }
     $db            = getDbConnection();
     $current_group = getCurrentPlanningGroup($db);
     if (!$current_group) { echo json_encode(['error' => 'No active group']); exit; }
@@ -334,6 +336,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'bulk_drive_times') {
 // Used when a bulk nomination finds no address to calculate travel time from.
 if (isset($_GET['action']) && $_GET['action'] === 'add_starting_point') {
     header('Content-Type: application/json');
+    if (isCrossSiteRequest()) { http_response_code(403); echo json_encode(['error' => 'Please use SOTAplanner itself for this.']); exit; }
     $db            = getDbConnection();
     $current_group = getCurrentPlanningGroup($db);
     if (!$current_group) { echo json_encode(['error' => 'No active group']); exit; }

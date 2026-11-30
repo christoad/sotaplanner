@@ -75,6 +75,12 @@ if (!$public_view && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Opened from a link on another website: show a saved route, but never create, rename or
+// re-save one (otherwise any site could add or change routes on a signed-in user's dashboard).
+// The next click on this page comes from our own site and saves as usual.
+$no_save = !$public_view && isCrossSiteRequest();
+if ($no_save && !isset($_GET['id'])) { header('Location: index.php'); exit; }
+
 // ── Resolve which summits, and in what order ────────────────────────────────
 $multi_id = isset($_GET['id']) ? (int)$_GET['id'] : null;
 $multi_name = '';
@@ -525,12 +531,14 @@ $total_drive_dist_mi_sum = array_sum(array_filter($leg_distances_mi)) + ($return
 // the totals snapshot) to the DB. Naming is the only separate, explicit action
 // (a small GET form in the header), see $_GET['name'] below.
 $is_saved = true;
-$renaming = !$public_view && array_key_exists('name', $_GET);
+$renaming = !$public_view && !$no_save && array_key_exists('name', $_GET);
 if ($renaming) $multi_name = trim($_GET['name']);
 $was_new = !$multi_id;
 
 if ($public_view) {
     // Read-only: nothing to save
+} elseif ($no_save) {
+    // Opened from another website: show only, see $no_save above
 } elseif ($multi_id) {
     $db->prepare("
         UPDATE multi_activations
@@ -552,7 +560,7 @@ if ($public_view) {
     $multi_id = (int)$db->lastInsertId();
     logActivity($db, 'Multi-activation saved', $multi_name ?: (count($summit_ids) . '-summit route'), count($summit_ids) . ' summits', $current_group['name']);
 }
-if (!$public_view) {
+if (!$public_view && !$no_save) {
     $ins = $db->prepare("INSERT INTO multi_activation_summits (multi_activation_id, summit_id, sort_order, leg_drive_time_min) VALUES (?, ?, ?, ?)");
     foreach ($summit_ids as $i => $sid) {
         $ins->execute([$multi_id, $sid, $i, $leg_times[$i] ?? null]);
