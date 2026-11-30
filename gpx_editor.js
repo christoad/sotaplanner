@@ -106,7 +106,8 @@
   function lastPt() { if (!segs.length) return null; const s = segs[segs.length - 1]; return s[s.length - 1]; }
 
   // ── Map ───────────────────────────────────────────────────────────────────
-  const map = L.map('ge-map', { doubleClickZoom: false, zoomControl: true, boxZoom: false }).setView([CFG.summit.lat, CFG.summit.lon], 14);
+  const map = L.map('ge-map', { doubleClickZoom: false, zoomControl: false, boxZoom: false }).setView([CFG.summit.lat, CFG.summit.lon], 14);
+  L.control.zoom({ position: 'bottomleft' }).addTo(map);   // top left holds the map layers, top right the Track card
   const bases = {
     topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://opentopomap.org">OpenTopoMap</a> &copy; <a href="https://openstreetmap.org">OpenStreetMap</a>', maxNativeZoom: 17, maxZoom: 20 }),
     street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://openstreetmap.org">OpenStreetMap</a>', maxNativeZoom: 19, maxZoom: 20 }),
@@ -423,13 +424,24 @@
     tool = t;
     document.querySelectorAll('.tool-btn').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
     document.querySelectorAll('.tool-pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === t));
+    $('toolPanel').scrollIntoView({ block: 'nearest' });
     $('profWrap').classList.toggle('cropping', t === 'crop');
     setCursor();
     if (t === 'crop') cropEnter(); else drawProfile();
     if (t === 'tools') simplifyPreview();
     renderAnchor(); renderPoints(); setHint(); renderSel();
   }
-  document.querySelectorAll('.tool-btn').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+  // On phones the options slide out next to the tools when a tool is picked
+  const narrowQ = window.matchMedia('(max-width: 760px)');
+  function setOptsOpen(open) {
+    document.querySelector('.ge-body').classList.toggle('panel-open', open);
+    $('btnPanel').classList.toggle('on', open);
+  }
+  document.querySelectorAll('.tool-btn').forEach((b) => b.addEventListener('click', () => {
+    const again = b.dataset.tool === tool;
+    setTool(b.dataset.tool);
+    if (narrowQ.matches) setOptsOpen(again ? !document.querySelector('.ge-body').classList.contains('panel-open') : true);
+  }));
 
   function clearTransient() {
     overlayLayer.clearLayers(); dragDot = null;
@@ -452,7 +464,7 @@
   function onDown(e) {
     if (spaceDown || busyCount) return;
     if (e.button !== undefined && e.button !== 0) return;
-    if (e.target.closest('.leaflet-control, .map-layers, .leaflet-marker-icon')) return;
+    if (e.target.closest('.leaflet-control, .map-layers, .info-card, .leaflet-marker-icon')) return;
     if (e.touches && e.touches.length > 1) return;
     const ll = evLatLng(e);
     let g = null;
@@ -572,6 +584,11 @@
   let hoverRaf = 0;
   wrap.addEventListener('mousemove', (e) => {
     if (gesture) return;
+    if (e.target.closest && e.target.closest('.info-card, .map-layers')) {
+      $('brush').style.display = 'none';
+      if (previewLine) { map.removeLayer(previewLine); previewLine = null; }
+      return;
+    }
     if (tool === 'erase') { $('brush').style.display = spaceDown ? 'none' : 'block'; moveBrush(evPoint(e)); }
     if (tool === 'draw') updatePreview(evLatLng(e));
     if (tool === 'move' && msel.size && !hoverRaf) {
@@ -1276,6 +1293,7 @@
       ['Highest', fmtEle(s.hi), ''],
       ['Lowest', fmtEle(s.lo), ''],
     ].map((x) => '<div class="stat"><div class="k">' + x[0] + '</div><div class="v">' + x[1] + '</div>' + x[2] + '</div>').join('');
+    $('statsMini').textContent = s.n ? fmtDist(s.d) + ' · ' + fmtEle(s.gain) + ' up' : 'No track yet';
     const w = $('gapWarn');
     if (segs.length > 1) {
       w.style.display = '';
@@ -1367,9 +1385,21 @@
     new ResizeObserver(() => { cancelAnimationFrame(roRaf); roRaf = requestAnimationFrame(() => { map.invalidateSize({ pan: false }); drawProfile(); }); }).observe($('mapWrap'));
     new ResizeObserver(() => drawProfile()).observe($('profWrap'));
   } else window.addEventListener('resize', () => { drawProfile(); map.invalidateSize(); });
-  $('btnPanel').addEventListener('click', () => {
-    const open = document.querySelector('.ge-body').classList.toggle('panel-open');
-    $('btnPanel').classList.toggle('on', open);
+  $('btnPanel').addEventListener('click', () => setOptsOpen(!document.querySelector('.ge-body').classList.contains('panel-open')));
+  $('btnOptsClose').addEventListener('click', () => setOptsOpen(false));
+
+  // Track card (top right of the map): folds down to one line; remembered in this browser
+  function setInfoMin(min) {
+    $('infoCard').classList.toggle('min', min);
+    $('infoHead').setAttribute('aria-expanded', min ? 'false' : 'true');
+  }
+  let infoMinPref = null;
+  try { infoMinPref = localStorage.getItem('ge_info_min'); } catch (e) {}
+  setInfoMin(infoMinPref === null ? narrowQ.matches : infoMinPref === '1');
+  $('infoHead').addEventListener('click', () => {
+    const min = !$('infoCard').classList.contains('min');
+    setInfoMin(min);
+    try { localStorage.setItem('ge_info_min', min ? '1' : '0'); } catch (e) {}
   });
 
   // ── Saved versions ────────────────────────────────────────────────────────

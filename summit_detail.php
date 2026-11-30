@@ -2206,8 +2206,10 @@ if ($tl_show) {
             <?php endif; ?>
             <button type="button" class="btn btn-ghost btn-sm" id="gxNameBtn"><?= $gx_cur_name ? 'Rename' : 'Name it' ?></button>
             <details class="gx-more">
-              <summary class="btn btn-ghost btn-sm">More</summary>
+              <summary class="btn btn-ghost btn-sm">More <svg class="gx-chev" width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
               <div class="gx-more-menu">
+                <div class="gx-more-head"><span>More options</span><button type="button" class="gx-more-x" aria-label="Close">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
                 <form method="POST" enctype="multipart/form-data" class="gx-upload">
                   <label class="gx-label" style="margin-top:0;">Upload a GPX file</label>
                   <input type="file" name="gpx_file" accept=".gpx" required>
@@ -2260,6 +2262,12 @@ if ($tl_show) {
         .gx-more { position:relative; }
         .gx-more summary { list-style:none; cursor:pointer; }
         .gx-more summary::-webkit-details-marker { display:none; }
+        .gx-chev { transition:transform 0.15s; }
+        .gx-more[open] summary { background:var(--bg-2); color:var(--ink); }
+        .gx-more[open] .gx-chev { transform:rotate(180deg); }
+        .gx-more-head { display:flex; align-items:center; justify-content:space-between; font-size:0.68rem; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--ink-3); margin-bottom:-0.3rem; }
+        .gx-more-x { border:none; background:transparent; color:var(--ink-3); cursor:pointer; width:24px; height:24px; border-radius:var(--r-sm); display:inline-flex; align-items:center; justify-content:center; }
+        .gx-more-x:hover { background:var(--bg-2); color:var(--ink); }
         .gx-more-menu { position:absolute; right:0; top:calc(100% + 4px); z-index:30; width:250px; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-md); box-shadow:var(--shadow-md); padding:0.7rem; display:flex; flex-direction:column; gap:0.7rem; }
         .gx-upload input[type=file] { font-size:0.75rem; width:100%; margin-bottom:0.4rem; }
         .gx-remove { background:var(--red-bg); color:var(--red); border:1px solid oklch(85% 0.08 22); width:100%; }
@@ -2269,6 +2277,13 @@ if ($tl_show) {
         .gx-name-row input { flex:1; min-width:0; padding:0.4rem 0.55rem; border:1px solid var(--border-2); border-radius:var(--r-md); font-family:var(--font-sans); font-size:0.82rem; }
       </style>
       <script>
+      // More menu: closes with its X, a second click on More, a click anywhere else, or Escape
+      (function () {
+        var m = document.querySelector('.gx-more'); if (!m) return;
+        m.querySelector('.gx-more-x').addEventListener('click', function () { m.open = false; m.querySelector('summary').focus(); });
+        document.addEventListener('click', function (e) { if (m.open && !m.contains(e.target)) m.open = false; });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.open) { m.open = false; m.querySelector('summary').focus(); } });
+      })();
       // Track box: SOTA Maps routes load in the background; picking another track previews it on the map
       (function () {
         var sel = document.getElementById('trackPick'); if (!sel) return;

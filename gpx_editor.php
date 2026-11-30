@@ -90,7 +90,7 @@ button { font-family:inherit; }
 .btn-danger { background:var(--red-bg); color:var(--red); border:1px solid oklch(85% 0.08 22); }
 .btn-full { width:100%; }
 
-.ge-body { display:grid; grid-template-columns:76px minmax(0,1fr) 320px; min-height:0; position:relative; }
+.ge-body { display:grid; grid-template-columns:76px 280px minmax(0,1fr); min-height:0; position:relative; }
 .ge-rail { background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; align-items:stretch; padding:var(--sp-2) var(--sp-1); gap:2px; overflow-y:auto; }
 .tool-btn { display:flex; flex-direction:column; align-items:center; gap:3px; padding:0.55rem 0.2rem; border-radius:var(--r-md); border:1px solid transparent; background:transparent; color:var(--ink-2); cursor:pointer; font-size:0.68rem; font-weight:500; line-height:1.15; text-align:center; }
 .tool-btn:hover { background:var(--bg-2); color:var(--ink); }
@@ -122,15 +122,15 @@ button { font-family:inherit; }
 .legend .sw { display:inline-block; width:18px; height:5px; border-radius:3px; vertical-align:middle; margin-right:0.45rem; }
 .legend .sw.old { background:#C03030; } .legend .sw.new { background:#5B8FD6; }
 .legend b { font-weight:600; color:var(--ink); }
-.map-layers { position:absolute; top:10px; right:10px; z-index:800; display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+.map-layers { position:absolute; top:10px; left:10px; z-index:800; display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
 .seg { display:inline-flex; background:var(--surface); border:1px solid var(--border-2); border-radius:var(--r-md); overflow:hidden; box-shadow:var(--shadow-sm); }
 .seg button { border:none; background:transparent; padding:0.3rem 0.65rem; font-size:0.75rem; font-weight:500; color:var(--ink-2); cursor:pointer; }
 .seg button + button { border-left:1px solid var(--border); }
 .seg button.on { background:var(--ink); color:#fff; }
 .layer-toggles { background:var(--surface); border:1px solid var(--border-2); border-radius:var(--r-md); box-shadow:var(--shadow-sm); padding:0.35rem 0.6rem; display:flex; flex-direction:column; gap:2px; }
 .layer-toggles label { font-size:0.75rem; color:var(--ink-2); display:flex; align-items:center; gap:0.4rem; cursor:pointer; white-space:nowrap; }
-.map-hint { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:800; background:rgba(28,27,25,0.86); color:#fff; font-size:0.78rem; padding:0.35rem 0.8rem; border-radius:100px; pointer-events:none; max-width:min(560px, 70%); text-align:center; }
-.map-busy { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); z-index:800; background:var(--surface); border:1px solid var(--border-2); box-shadow:var(--shadow-md); font-size:0.78rem; padding:0.35rem 0.8rem; border-radius:100px; display:none; align-items:center; gap:0.5rem; }
+.map-hint { position:absolute; bottom:14px; left:50%; transform:translateX(-50%); z-index:800; background:rgba(28,27,25,0.86); color:#fff; font-size:0.78rem; padding:0.35rem 0.8rem; border-radius:100px; pointer-events:none; max-width:min(560px, calc(100% - 200px)); text-align:center; }
+.map-busy { position:absolute; bottom:52px; left:50%; transform:translateX(-50%); z-index:800; background:var(--surface); border:1px solid var(--border-2); box-shadow:var(--shadow-md); font-size:0.78rem; padding:0.35rem 0.8rem; border-radius:100px; display:none; align-items:center; gap:0.5rem; }
 .map-busy.show { display:flex; }
 .spin { width:12px; height:12px; border:2px solid var(--border-2); border-top-color:var(--accent); border-radius:50%; animation:spin 0.8s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }
@@ -157,7 +157,31 @@ button { font-family:inherit; }
 .crop-grip.a .crop-lbl { left:6px; } .crop-grip.b .crop-lbl { right:6px; }
 .prof-note { font-size:0.7rem; color:var(--ink-3); padding:0 var(--sp-3); height:20px; line-height:20px; font-family:var(--font-mono); }
 
-.ge-panel { background:var(--surface); border-left:1px solid var(--border); overflow-y:auto; display:flex; flex-direction:column; }
+.ge-opts { background:var(--surface); border-right:1px solid var(--border); overflow-y:auto; display:flex; flex-direction:column; min-height:0; }
+.ge-opts .pnl:last-child { margin-top:auto; border-bottom:none; }
+.opts-close { display:none; }
+/* Track card: floating on the map, top right; folds down to one line */
+.info-card { position:absolute; top:10px; right:10px; z-index:820; width:272px; max-height:calc(100% - 20px); display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--border-2); border-radius:var(--r-lg); box-shadow:var(--shadow-md); overflow:hidden; }
+.info-head { display:flex; align-items:center; gap:0.5rem; width:100%; padding:0.5rem 0.75rem; background:transparent; border:none; color:var(--ink); cursor:pointer; text-align:left; flex-shrink:0; }
+.info-head .t { font-size:0.7rem; font-weight:600; text-transform:uppercase; letter-spacing:0.07em; color:var(--ink-3); }
+.info-head .mini { font-size:0.8rem; font-weight:600; font-variant-numeric:tabular-nums; margin-left:auto; white-space:nowrap; }
+.info-head .chev { flex-shrink:0; color:var(--ink-3); transition:transform 0.15s; }
+.info-card:not(.min) .info-head .mini { display:none; }
+.info-card:not(.min) .info-head .chev { margin-left:auto; transform:rotate(180deg); }
+.info-body { overflow-y:auto; padding:0 0.75rem 0.6rem; border-top:1px solid var(--border); }
+.info-card.min .info-body { display:none; }
+.info-body .stat-grid { grid-template-columns:1fr 1fr 1fr; gap:0.4rem 0.5rem; padding-top:0.6rem; }
+.info-body .stat .v { font-size:0.85rem; }
+.info-body .stat .k { font-size:0.6rem; }
+.info-body .stat .d { font-size:0.6rem; }
+.info-sec { border-top:1px solid var(--border); margin-top:0.6rem; padding-top:0.15rem; }
+.info-sec summary { list-style:none; cursor:pointer; font-size:0.68rem; font-weight:600; text-transform:uppercase; letter-spacing:0.07em; color:var(--ink-3); padding:0.4rem 0; display:flex; align-items:center; gap:0.4rem; }
+.info-sec summary::-webkit-details-marker { display:none; }
+.info-sec summary::before { content:''; width:0; height:0; border-left:4px solid currentColor; border-top:4px solid transparent; border-bottom:4px solid transparent; transition:transform 0.15s; }
+.info-sec[open] summary::before { transform:rotate(90deg); }
+.info-sec summary .sub { font-weight:400; text-transform:none; letter-spacing:0; color:var(--ink-4); margin-left:auto; }
+.info-body .hist-list { max-height:170px; }
+.info-body .ver-list { max-height:200px; overflow-y:auto; }
 .pnl { padding:var(--sp-4); border-bottom:1px solid var(--border); }
 .pnl h3 { font-size:0.7rem; font-weight:600; text-transform:uppercase; letter-spacing:0.07em; color:var(--ink-3); margin-bottom:var(--sp-3); display:flex; align-items:center; justify-content:space-between; }
 .pnl h2 { font-size:1rem; font-weight:600; margin-bottom:0.3rem; }
@@ -217,7 +241,8 @@ body { color-scheme:dark; }
 .tool-btn.active { background:var(--cta); color:#1C1B19; }
 .seg button.on { background:var(--accent); color:#1C1B19; }
 .ge-rail { background:#141311; border-right-color:#000; }
-.ge-panel { background:var(--surface); border-left-color:#000; }
+.ge-opts { background:var(--surface); border-right-color:#000; }
+.info-card { border-color:#000; }
 .ge-profile { background:#141311; border-top-color:#000; }
 .hist-list li.cur { color:var(--accent-2); }
 input[type=range], input[type=checkbox], input[type=radio] { accent-color:#E6B84A; }
@@ -238,17 +263,20 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
   #btnDownload, #btnFeedback { display:none; }
   .narrow-only { display:flex; }
   .ge-body { overflow:hidden; }
-  .map-hint { top:auto; bottom:48px; max-width:86%; }
-  .ge-body { grid-template-columns:68px minmax(0,1fr); }
-  .ge-panel { position:absolute; top:0; right:0; bottom:0; width:min(320px, 88vw); z-index:1500; transform:translateX(100%); transition:transform 0.2s ease; box-shadow:var(--shadow-lg); }
-  .ge-body.panel-open .ge-panel { transform:none; }
-  #btnPanel { display:inline-flex; }
-  #btnPanel.on { background:var(--bg-3); color:var(--ink); }
+  .ge-body { grid-template-columns:68px 240px minmax(0,1fr); }
+  .info-card { width:240px; }
 }
 @media (max-width: 760px) {
   .topbar { padding:0 var(--sp-2); gap:var(--sp-2); }
   .topbar-divider, .ge-title .ref, .mode-tag { display:none; }
   .ge-body { grid-template-columns:56px minmax(0,1fr); }
+  .ge-opts { position:absolute; top:0; left:56px; bottom:0; width:min(290px, calc(100vw - 72px)); z-index:1500; transform:translateX(calc(-100% - 56px)); transition:transform 0.2s ease; box-shadow:var(--shadow-lg); }
+  .ge-body.panel-open .ge-opts { transform:none; }
+  .opts-close { display:inline-flex; position:absolute; top:8px; right:8px; }
+  #btnPanel { display:inline-flex; }
+  #btnPanel.on { background:var(--bg-3); color:var(--ink); }
+  .info-card { width:min(230px, calc(100% - 20px)); }
+  .info-sec summary .sub { display:none; }
   .tool-btn { font-size:0.6rem; padding:0.45rem 0.1rem; }
   .tool-btn kbd { display:none; }
   .map-hint { max-width:80%; font-size:0.72rem; }
@@ -278,7 +306,7 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
       <a class="btn btn-ghost btn-sm" id="btnFeedback" href="<?= htmlspecialchars($cfg['feedback']) ?>" target="_blank" rel="noopener" title="Tell us what worked and what did not (opens the Beta Features page in a new tab)">Feedback</a>
       <button class="btn btn-ghost btn-sm" id="btnExit" title="Go back to the summit page">Exit editor</button>
       <button class="btn btn-primary btn-sm" id="btnSave" disabled>Save track</button>
-      <button class="btn btn-ghost btn-sm" id="btnPanel" title="Show or hide the tool panel">Panel</button>
+      <button class="btn btn-ghost btn-sm" id="btnPanel" title="Show or hide the tool options">Options</button>
     </div>
   </header>
 
@@ -301,38 +329,9 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>Track tools<kbd>T</kbd></button>
     </nav>
 
-    <main class="ge-main">
-      <div class="ge-map-wrap" id="mapWrap">
-        <div id="ge-map"></div>
-        <div class="map-hint" id="mapHint">Loading track</div>
-        <div class="map-busy" id="mapBusy"><span class="spin"></span><span id="mapBusyText">Working</span></div>
-        <div class="brush" id="brush"></div>
-        <div class="map-layers">
-          <div class="seg" id="baseSeg">
-            <button data-base="topo" class="on">Topo</button><button data-base="street">Street</button><button data-base="satellite">Satellite</button>
-          </div>
-          <button class="map-btn on" id="btnPoints" title="Show or hide the track's points (P)"><span class="dot"></span>Points</button>
-          <div class="layer-toggles">
-            <label><input type="checkbox" id="lyrTrails"> Hiking trails</label>
-            <label><input type="checkbox" id="lyrParking"> Parking and trailheads</label>
-            <label><input type="checkbox" id="lyrOriginal" checked> Track as opened</label>
-          </div>
-        </div>
-      </div>
-      <div class="ge-profile" id="profWrap">
-        <canvas id="ge-prof"></canvas>
-        <div class="crop-ui" id="cropUi">
-          <div class="crop-strip" id="cropStrip"></div>
-          <div class="crop-keep" id="cropKeep"></div>
-          <div class="crop-grip a" id="cropGripA"><span class="tab" tabindex="0" role="slider" aria-label="New start of the track"></span><span class="hit"></span><span class="crop-lbl" id="cropLblA"></span></div>
-          <div class="crop-grip b" id="cropGripB"><span class="tab" tabindex="0" role="slider" aria-label="New end of the track"></span><span class="hit"></span><span class="crop-lbl" id="cropLblB"></span></div>
-        </div>
-        <div class="prof-note" id="profNote">Elevation profile</div>
-      </div>
-    </main>
-
-    <aside class="ge-panel">
-      <div class="pnl" id="toolPanel">
+    <aside class="ge-opts" aria-label="Tool options">
+      <div class="pnl" id="toolPanel" style="position:relative;">
+        <button class="btn btn-ghost btn-sm btn-icon opts-close" id="btnOptsClose" title="Hide the options" aria-label="Hide the options"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
         <div class="tool-pane on" data-pane="select">
           <h2>Select and move</h2>
           <p>Drag a point to move it. Drag the line between points to add a new point. Click a point to select it.</p>
@@ -478,23 +477,6 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
         </div>
       </div>
 
-      <div class="pnl">
-        <h3>Track</h3>
-        <div class="stat-grid" id="stats"></div>
-        <div class="warn" id="gapWarn" style="display:none;"></div>
-      </div>
-
-      <div class="pnl">
-        <h3>Edit history <span style="font-weight:400; text-transform:none; letter-spacing:0;">click a step to go back to it</span></h3>
-        <ul class="hist-list" id="histList"></ul>
-      </div>
-
-      <div class="pnl">
-        <h3>Saved versions</h3>
-        <ul class="ver-list" id="verList"><li class="meta">Nothing saved from the editor yet.</li></ul>
-        <p class="help">Every save keeps the earlier versions, so the track as it was before editing can always be restored.</p>
-      </div>
-
       <div class="pnl narrow-only" style="gap:var(--sp-2); flex-wrap:wrap;">
         <button class="btn btn-ghost btn-sm" onclick="document.getElementById('btnDownload').click()">Download GPX</button>
         <a class="btn btn-ghost btn-sm" href="<?= htmlspecialchars($cfg['feedback']) ?>" target="_blank" rel="noopener">Send feedback</a>
@@ -503,6 +485,56 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
         <p class="help" style="margin-top:0;">Map data &copy; OpenStreetMap contributors. Trail routing by our BRouter server, elevations from Open-Meteo (Copernicus DEM).</p>
       </div>
     </aside>
+
+    <main class="ge-main">
+      <div class="ge-map-wrap" id="mapWrap">
+        <div id="ge-map"></div>
+        <div class="map-hint" id="mapHint">Loading track</div>
+        <div class="map-busy" id="mapBusy"><span class="spin"></span><span id="mapBusyText">Working</span></div>
+        <div class="brush" id="brush"></div>
+        <div class="info-card" id="infoCard">
+          <button class="info-head" id="infoHead" aria-expanded="true" title="Show or hide the track numbers">
+            <span class="t">Track</span><span class="mini" id="statsMini"></span>
+            <svg class="chev" width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="info-body">
+            <div class="stat-grid" id="stats"></div>
+            <div class="warn" id="gapWarn" style="display:none;"></div>
+            <details class="info-sec" open>
+              <summary>Edit history <span class="sub">click a step to go back</span></summary>
+              <ul class="hist-list" id="histList"></ul>
+            </details>
+            <details class="info-sec">
+              <summary>Saved versions</summary>
+              <ul class="ver-list" id="verList"><li class="meta">Nothing saved from the editor yet.</li></ul>
+              <p class="help">Every save keeps the earlier versions, so the track as it was before editing can always be restored.</p>
+            </details>
+          </div>
+        </div>
+        <div class="map-layers">
+          <div class="seg" id="baseSeg">
+            <button data-base="topo" class="on">Topo</button><button data-base="street">Street</button><button data-base="satellite">Satellite</button>
+          </div>
+          <button class="map-btn on" id="btnPoints" title="Show or hide the track's points (P)"><span class="dot"></span>Points</button>
+          <div class="layer-toggles">
+            <label><input type="checkbox" id="lyrTrails"> Hiking trails</label>
+            <label><input type="checkbox" id="lyrParking"> Parking and trailheads</label>
+            <label><input type="checkbox" id="lyrOriginal" checked> Track as opened</label>
+          </div>
+        </div>
+      </div>
+      <div class="ge-profile" id="profWrap">
+        <canvas id="ge-prof"></canvas>
+        <div class="crop-ui" id="cropUi">
+          <div class="crop-strip" id="cropStrip"></div>
+          <div class="crop-keep" id="cropKeep"></div>
+          <div class="crop-grip a" id="cropGripA"><span class="tab" tabindex="0" role="slider" aria-label="New start of the track"></span><span class="hit"></span><span class="crop-lbl" id="cropLblA"></span></div>
+          <div class="crop-grip b" id="cropGripB"><span class="tab" tabindex="0" role="slider" aria-label="New end of the track"></span><span class="hit"></span><span class="crop-lbl" id="cropLblB"></span></div>
+        </div>
+        <div class="prof-note" id="profNote">Elevation profile</div>
+      </div>
+    </main>
+
   </div>
 </div>
 
