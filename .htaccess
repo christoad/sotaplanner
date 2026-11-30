@@ -15,3 +15,16 @@ Options -Indexes
 
 # Developer-only folders: answer as if they do not exist.
 RedirectMatch 404 ^/(.*/)?(research|tests|promo|\.git|\.claude)(/|$)
+
+# Browser protections (2026-11-28)
+<IfModule mod_headers.c>
+    # Other websites may not show our pages inside a frame (stops click tricks).
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Content-Security-Policy "frame-ancestors 'self'"
+    # Browsers must not guess file types.
+    Header always set X-Content-Type-Options "nosniff"
+    # Send only our address (not full page links) to other sites.
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    # Always use https on this site for the next 180 days.
+    Header always set Strict-Transport-Security "max-age=15552000"
+</IfModule>

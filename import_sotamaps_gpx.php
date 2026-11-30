@@ -129,7 +129,7 @@ if ($action === 'list') {
 
 // ─── IMPORT A SPECIFIC TRACK ─────────────────────────────────────────────────
 
-if ($action === 'import') {
+if ($action === 'import' && $_SERVER['REQUEST_METHOD'] === 'POST' && !isCrossSiteRequest()) {
     $hdr_id = intval($_POST['hdr_id'] ?? 0);
     if (!$hdr_id) {
         echo json_encode(['error' => 'Missing track ID']);

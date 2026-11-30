@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $callsign = strtoupper(trim($_POST['callsign'] ?? ''));
 
         if ($callsign !== '' && preg_match('/^[A-Z0-9]{3,10}$/', $callsign)) {
+            session_regenerate_id(true); // fresh session ID at sign-in
             $_SESSION['sota_callsign']   = $callsign;
             $_SESSION['sota_login_type'] = 'early_access';
 

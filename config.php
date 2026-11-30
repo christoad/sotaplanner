@@ -596,6 +596,20 @@ function safeHref($url) {
     $url = cleanUserUrl($url);
     return $url !== null ? htmlspecialchars($url, ENT_QUOTES) : '#';
 }
+/** True when the browser says this request came from another website (a link or redirect
+ *  on someone else's page). Actions that change data from a plain link must refuse those,
+ *  so another site cannot make a signed-in user's browser add or change things.
+ *  Typed addresses, bookmarks and our own pages are never refused. */
+function isCrossSiteRequest() {
+    $site = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? '';
+    if ($site !== '') return $site === 'cross-site';
+    $ref = $_SERVER['HTTP_REFERER'] ?? '';
+    if ($ref === '') return false;
+    $ref_host = strtolower((string)parse_url($ref, PHP_URL_HOST));
+    $our_host = strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
+    $base = fn($h) => preg_replace('/^www\./', '', $h);
+    return $ref_host !== '' && $base($ref_host) !== $base($our_host);
+}
 
 /** Redirect to login if no authenticated callsign in session. */
 function requireLogin() {
