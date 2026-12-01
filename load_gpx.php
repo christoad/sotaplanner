@@ -12,14 +12,22 @@ $db = getDbConnection();
 // Public bypass: allow unauthenticated download when a valid planned activation ID is provided
 // (activation invite pages are public, but load_gpx.php normally requires login)
 $authed = isset($_SESSION['sota_callsign']);
-if (!$authed && !empty($_GET['pa_id']) && !empty($_GET['id'])) {
-    $s = $db->prepare("
-        SELECT 1 FROM gpx_tracks gt
+// Since 2026-12-01 invites use a private token (?pa=<token>); a bare ?pa_id= number only works
+// for old invites until their date, the same rule as activation_invite.php (invite_lib.php).
+if (!$authed && !empty($_GET['id']) && (!empty($_GET['pa']) || !empty($_GET['pa_id']))) {
+    $join = "SELECT 1 FROM gpx_tracks gt
         JOIN planned_activations pa ON pa.summit_id = gt.summit_id AND pa.planning_group_id = gt.planning_group_id
-        WHERE gt.id = ? AND pa.id = ?
-    ");
-    $s->execute([(int)$_GET['id'], (int)$_GET['pa_id']]);
-    if ($s->fetch()) $authed = true;
+        WHERE gt.id = ? AND ";
+    try {
+        if (!empty($_GET['pa'])) {
+            $s = $db->prepare($join . "pa.share_token = ?");
+            $s->execute([(int)$_GET['id'], (string)$_GET['pa']]);
+        } else {
+            $s = $db->prepare($join . "pa.id = ? AND pa.legacy_id_link = 1 AND pa.planned_date >= ?");
+            $s->execute([(int)$_GET['id'], (int)$_GET['pa_id'], date('Y-m-d')]);
+        }
+        if ($s->fetch()) $authed = true;
+    } catch (PDOException $e) { /* invite token columns not created yet */ }
 }
 if (!$authed) requireLogin();
 

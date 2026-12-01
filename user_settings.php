@@ -102,7 +102,7 @@ $additional_callsigns = $user_profile['additional_callsigns'] ?? '';
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Settings | SOTA Planner</title>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="assets/fonts/fonts.css" rel="stylesheet">
   <style>
     :root {
       --bg:            #F7F6F3;
@@ -110,8 +110,8 @@ $additional_callsigns = $user_profile['additional_callsigns'] ?? '';
       --bg-3:          #E5E2DA;
       --ink:           #1C1B19;
       --ink-2:         #4A4844;
-      --ink-3:         #8C8A86;
-      --ink-4:         #B8B5B0;
+      --ink-3:         #6B6964;
+      --ink-4:         #73706B;
       --accent:        oklch(52% 0.13 50);
       --accent-2:      oklch(44% 0.13 50);
       --accent-bg:     oklch(96% 0.04 65);
@@ -301,7 +301,7 @@ $additional_callsigns = $user_profile['additional_callsigns'] ?? '';
       <div class="card-section">
         <div class="section-label">Default Time on Summit</div>
         <div class="time-row">
-          <input type="number" class="time-input" name="default_activation_time"
+          <input type="number" class="time-input" aria-label="Default time on summit in minutes" name="default_activation_time"
             value="<?= $default_activation ?>" min="15" max="300" step="15" required>
           <span class="time-unit">minutes</span>
         </div>
@@ -387,12 +387,7 @@ $additional_callsigns = $user_profile['additional_callsigns'] ?? '';
     <button type="submit" name="save_callsigns" class="btn-save">Save Callsigns</button>
   </form>
 
-<footer style="text-align:center; padding:2rem 1rem 1.5rem; color:var(--ink-4); font-size:0.78rem;">
-  SOTA Planner &nbsp;·&nbsp;
-  <a href="changelog.php" style="color:var(--ink-4); text-decoration:none;">v<?= APP_VERSION ?></a>
-  &nbsp;·&nbsp;
-  <a href="about.php#credits" style="color:var(--ink-4); text-decoration:none;">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com" style="color:var(--ink-4); text-decoration:none;">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 document.addEventListener('click', function(e) {

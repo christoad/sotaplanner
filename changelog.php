@@ -7,7 +7,7 @@ session_start();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Changelog | SOTA Planner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>
     /* === Alpine Precision Design System === */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -19,8 +19,8 @@ session_start();
       --bg-3:          #E5E2DA;
       --ink:           #1C1B19;
       --ink-2:         #4A4844;
-      --ink-3:         #8C8A86;
-      --ink-4:         #B8B5B0;
+      --ink-3:         #6B6964;
+      --ink-4:         #73706B;
       --accent:        oklch(52% 0.13 50);
       --accent-2:      oklch(44% 0.13 50);
       --accent-bg:     oklch(96% 0.04 65);
@@ -221,14 +221,6 @@ session_start();
     }
 
     /* ── Footer ── */
-    footer {
-      text-align: center;
-      padding: 1.5rem 1rem;
-      color: var(--ink-4);
-      font-size: 0.78rem;
-    }
-    footer a { color: var(--ink-4); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
 
     @media (max-width: 600px) {
       .topbar { padding: 0 var(--sp-4); }
@@ -280,11 +272,23 @@ session_start();
         </ul>
     </div>
 
-    <!-- November 2026 -->
+    <!-- December 2026 -->
     <div class="version-block current">
         <div class="version-header">
-            <span class="version-number">November 2026 update</span>
+            <span class="version-number">December 2026 update</span>
             <span class="version-badge">Current</span>
+        </div>
+        <ul>
+            <li>Terms of Use, Privacy Policy and Accessibility pages</li>
+            <li>Private links for activation invites</li>
+            <li>Easier to read, and easier to use with a keyboard or screen reader</li>
+        </ul>
+    </div>
+
+    <!-- November 2026 -->
+    <div class="version-block">
+        <div class="version-header">
+            <span class="version-number">November 2026 update</span>
         </div>
         <ul>
             <li>Keep several GPX tracks per summit and switch between them, or add one from SOTA Maps or another SOTAplanner user</li>
@@ -435,9 +439,7 @@ session_start();
 
 </div>
 
-<footer>
-    SOTA Planner &nbsp;·&nbsp; <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 </body>
 </html>

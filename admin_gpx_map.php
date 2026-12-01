@@ -24,7 +24,7 @@ $bkey = defined('GOOGLE_MAPS_BROWSER_KEY') ? GOOGLE_MAPS_BROWSER_KEY : '';
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GPX Coverage Map: SOTA Planner</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="assets/fonts/fonts.css" rel="stylesheet">
 <style>
 :root {
   --bg:            #F7F6F3;
@@ -32,8 +32,8 @@ $bkey = defined('GOOGLE_MAPS_BROWSER_KEY') ? GOOGLE_MAPS_BROWSER_KEY : '';
   --bg-3:          #E5E2DA;
   --ink:           #1C1B19;
   --ink-2:         #4A4844;
-  --ink-3:         #8C8A86;
-  --ink-4:         #B8B5B0;
+  --ink-3:         #6B6964;
+  --ink-4:         #73706B;
   --accent:        oklch(52% 0.13 50);
   --accent-2:      oklch(44% 0.13 50);
   --accent-bg:     oklch(96% 0.04 65);
@@ -173,7 +173,7 @@ html, body { height: 100%; font-family: var(--font-sans); background: var(--bg);
 
 </div>
 
-<script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
+<script src="assets/vendor/markerclusterer-2.6.2/index.min.js"></script>
 <script>
 // All raw data: plain JS objects, no Marker objects created upfront
 let allData = [];
@@ -326,5 +326,6 @@ function escHtml(s) {
 }
 </script>
 <script src="https://maps.googleapis.com/maps/api/js?key=<?= htmlspecialchars($bkey) ?>&callback=initMap&loading=async" async defer></script>
+<?php site_footer(); ?>
 </body>
 </html>

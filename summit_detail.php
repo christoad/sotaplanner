@@ -10,6 +10,7 @@ require_once 'share_lib.php';
 require_once 'summit_changelog_lib.php';
 require_once 'summit_advisory_lib.php';
 require_once 'gpx_edit_lib.php';
+require_once 'invite_lib.php';
 session_start();
 requireLogin();
 
@@ -614,8 +615,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($current_group) {
             $stmt = $db->prepare("
                 INSERT INTO planned_activations
-                    (summit_id, planning_group_id, planned_date, hike_start_time, callsigns, activation_duration_min, invitation_message, travel_notes, location_link, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (summit_id, planning_group_id, planned_date, hike_start_time, callsigns, activation_duration_min, invitation_message, travel_notes, location_link, created_by, share_token, legacy_id_link)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             ");
             $stmt->execute([
                 $summit_id,
@@ -627,7 +628,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_POST['invitation_message'] ?: null,
                 $_POST['travel_notes'] ?: null,
                 cleanUserUrl($_POST['location_link'] ?? ''),
-                getCurrentCallsign()
+                getCurrentCallsign(),
+                invite_new_token()
             ]);
             logActivity($db, 'Activation scheduled', $log_summit_name, $log_sota_ref, $log_group_name);
             summit_log_event($db, $summit_id, 'Planned activation', '', 'Scheduled for ' . ($_POST['planned_date'] ?? '') . ' ' . ($_POST['hike_start_time'] ?? ''));
@@ -990,9 +992,9 @@ if ($tl_show) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= htmlspecialchars($summit['name']) ?> | SOTAplanner</title>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link href="assets/fonts/fonts.css" rel="stylesheet">
+  <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
+  <script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
   <script src="rfi_layer.js?v=<?= @filemtime(__DIR__ . '/rfi_layer.js') ?>"></script>
   <script src="rfi_ui.js?v=<?= @filemtime(__DIR__ . '/rfi_ui.js') ?>"></script>
   <link rel="stylesheet" href="rfi_ui.css?v=<?= @filemtime(__DIR__ . '/rfi_ui.css') ?>">
@@ -1003,8 +1005,8 @@ if ($tl_show) {
       --bg-3:       #E5E2DA;
       --ink:        #1C1B19;
       --ink-2:      #4A4844;
-      --ink-3:      #8C8A86;
-      --ink-4:      #B8B5B0;
+      --ink-3:      #6B6964;
+      --ink-4:      #73706B;
       --accent:        oklch(52% 0.13 50);
       --accent-2:      oklch(44% 0.13 50);
       --accent-bg:     oklch(96% 0.04 65);
@@ -1645,7 +1647,7 @@ if ($tl_show) {
         <?php
           $pa0 = $planned_activations_list[0];
           $peak_slug0 = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', ($summit['sota_ref'] ?? '') . '-' . ($summit['name'] ?? '')), '-'));
-          $invite_url0 = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['REQUEST_URI']), '/') . '/activation_invite.php?id=' . $pa0['id'] . '&peak=' . rawurlencode($peak_slug0);
+          $invite_url0 = invite_url($db, $pa0['id'], $peak_slug0);
         ?>
         <a href="<?= htmlspecialchars($invite_url0) ?>" target="_blank" class="btn btn-secondary btn-sm">Activation Invite</a>
       <?php else: ?>
@@ -1791,7 +1793,7 @@ if ($tl_show) {
           <div class="stat-cell-val" id="act-time-display"><?= $act_time ?>m</div>
           <div class="stat-cell-sub" id="act-time-sub">planned</div>
           <div id="act-time-edit" style="display:none;margin-top:0.25rem;">
-            <input type="number" id="act-time-input" min="15" max="300" step="15" value="<?= $act_time ?>"
+            <input type="number" aria-label="Activation time in minutes" id="act-time-input" min="15" max="300" step="15" value="<?= $act_time ?>"
                    style="width:70px;padding:0.2rem 0.35rem;border:1px solid var(--accent);border-radius:var(--r-sm);font-size:0.875rem;font-family:var(--font-sans);"
                    onkeydown="if(event.key==='Enter'){event.preventDefault();saveActTime();}if(event.key==='Escape')cancelActTimeEdit();">
             <button type="button" onclick="saveActTime()" style="margin-left:0.25rem;background:var(--ink);color:#fff;border:none;border-radius:var(--r-sm);padding:0.2rem 0.5rem;font-size:0.75rem;cursor:pointer;">OK</button>
@@ -2002,7 +2004,7 @@ if ($tl_show) {
               Right-click the map above to set the starting point
             </div>
             <div style="display:flex; gap:0.5rem;">
-              <input type="text" class="form-input" id="geocode_address" placeholder="or enter address / lat,lng" style="flex:1; height:36px; padding:0.5rem 0.75rem; font-size:0.8rem;">
+              <input type="text" class="form-input" aria-label="Starting point address or coordinates" id="geocode_address" placeholder="or enter address / lat,lng" style="flex:1; height:36px; padding:0.5rem 0.75rem; font-size:0.8rem;">
               <button type="button" class="btn btn-accent btn-sm" style="flex-shrink:0;" onclick="geocodeAddress()">Find</button>
             </div>
           </div>
@@ -2683,7 +2685,7 @@ if ($tl_show) {
       <?php if (!empty($planned_activations_list)): ?>
         <?php foreach ($planned_activations_list as $pa):
           $peak_slug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', ($summit['sota_ref'] ?? '') . '-' . ($summit['name'] ?? '')), '-'));
-          $invite_url = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['REQUEST_URI']), '/') . '/activation_invite.php?id=' . $pa['id'] . '&peak=' . rawurlencode($peak_slug);
+          $invite_url = invite_url($db, $pa['id'], $peak_slug);
         ?>
           <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-md); margin-bottom:0.625rem; overflow:hidden;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; padding:0.875rem; gap:1rem; flex-wrap:wrap;">
@@ -2700,7 +2702,7 @@ if ($tl_show) {
                 <div style="display:flex; gap:0.5rem; margin-top:0.625rem; flex-wrap:wrap;">
                   <a href="<?= htmlspecialchars($invite_url) ?>" target="_blank" class="btn btn-accent btn-sm">View Invite</a>
                   <button type="button" onclick="copyInviteLink('<?= htmlspecialchars($invite_url, ENT_QUOTES) ?>')" class="btn btn-ghost btn-sm">Copy Link</button>
-                  <a href="activation_ics.php?id=<?= $pa['id'] ?>" class="btn btn-ghost btn-sm">Add to Calendar</a>
+                  <a href="<?= htmlspecialchars(invite_ics_href($db, $pa['id'])) ?>" class="btn btn-ghost btn-sm">Add to Calendar</a>
                   <button type="button" onclick="togglePaEdit(<?= $pa['id'] ?>)" class="btn btn-ghost btn-sm">Edit</button>
                 </div>
               </div>
@@ -3027,9 +3029,7 @@ if ($tl_show) {
 
 </div><!-- .page -->
 
-<footer class="footer">
-  SOTAplanner &middot; <a href="about.php">About</a> &middot; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 // ── Reset trailhead ─────────────────────────────────────────────────────────

@@ -54,10 +54,10 @@ function bpp_h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Path Finder | SOTA Planner</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="assets/fonts/fonts.css" rel="stylesheet">
 <style>
 :root {
-  --bg:#F7F6F3; --bg-2:#EFEDE8; --bg-3:#E5E2DA; --ink:#1C1B19; --ink-2:#4A4844; --ink-3:#8C8A86; --ink-4:#B8B5B0;
+  --bg:#F7F6F3; --bg-2:#EFEDE8; --bg-3:#E5E2DA; --ink:#1C1B19; --ink-2:#4A4844; --ink-3:#6B6964; --ink-4:#73706B;
   --accent:oklch(52% 0.13 50); --accent-bg:oklch(96% 0.04 65); --accent-border:oklch(84% 0.08 65);
   --green:oklch(52% 0.13 155); --green-bg:oklch(95% 0.04 155); --red:oklch(52% 0.16 22); --red-bg:oklch(96% 0.04 22);
   --surface:#FFFFFF; --border:#E5E2DA; --border-2:#D4D0C8;
@@ -179,5 +179,6 @@ $('goRoute').onclick = async () => {
 };
 </script>
 <?php if ($bkey): ?><script src="https://maps.googleapis.com/maps/api/js?key=<?= bpp_h($bkey) ?>&callback=initMap&loading=async" async defer></script><?php endif; ?>
+<?php site_footer(); ?>
 </body>
 </html>

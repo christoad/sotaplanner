@@ -518,7 +518,7 @@ if ($active_tab === 'beta') {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>Admin Mode: SOTA Planner</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="assets/fonts/fonts.css" rel="stylesheet">
 <style>
 :root {
   --bg:            #F7F6F3;
@@ -526,8 +526,8 @@ if ($active_tab === 'beta') {
   --bg-3:          #E5E2DA;
   --ink:           #1C1B19;
   --ink-2:         #4A4844;
-  --ink-3:         #8C8A86;
-  --ink-4:         #B8B5B0;
+  --ink-3:         #6B6964;
+  --ink-4:         #73706B;
   --accent:        oklch(52% 0.13 50);
   --accent-2:      oklch(44% 0.13 50);
   --accent-bg:     oklch(96% 0.04 65);
@@ -2307,10 +2307,7 @@ select.form-input { cursor: pointer; }
 
 </div><!-- /page -->
 
-<footer style="text-align:center; padding:1.5rem 1rem; color:var(--ink-4); font-size:0.78rem;">
-    SOTA Planner &nbsp;·&nbsp; <a href="changelog.php" style="color:var(--ink-4); text-decoration:none;">v<?= APP_VERSION ?></a>
-    &nbsp;·&nbsp; <a href="about.php#credits" style="color:var(--ink-4); text-decoration:none;">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com" style="color:var(--ink-4); text-decoration:none;">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 document.querySelectorAll('.js-add-member-form').forEach(function(form) {

@@ -43,9 +43,9 @@ $v = fn($f) => @filemtime(__DIR__ . '/' . $f);
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Edit track · <?= htmlspecialchars(($summit['sota_ref'] ? $summit['sota_ref'] . ' ' : '') . $summit['name']) ?> · SOTAplanner</title>
 <link rel="icon" href="sota-planner-logo.svg">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="assets/fonts/fonts.css" rel="stylesheet">
+<link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css">
+<script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
 <style>
 :root {
   /* Edit mode has its own dark workshop palette (same token names as Alpine Precision, so every
@@ -159,6 +159,7 @@ button { font-family:inherit; }
 
 .ge-opts { background:var(--surface); border-right:1px solid var(--border); overflow-y:auto; display:flex; flex-direction:column; min-height:0; }
 .ge-opts .pnl:last-child { margin-top:auto; border-bottom:none; }
+.ge-opts .help a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
 .opts-close { display:none; }
 /* Track card: floating on the map, top right; folds down to one line */
 .info-card { position:absolute; top:10px; right:10px; z-index:820; width:272px; max-height:calc(100% - 20px); display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--border-2); border-radius:var(--r-lg); box-shadow:var(--shadow-md); overflow:hidden; }
@@ -392,7 +393,7 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
           <p>Press and drag over the part of the track you want to wipe out. The red points are removed when you let go.</p>
           <div class="opt-row">
             <span class="opt-label">Eraser size <span class="readout" id="brushOut"></span></span>
-            <input type="range" id="brushSize" min="8" max="80" value="24">
+            <input type="range" aria-label="Eraser size" id="brushSize" min="8" max="80" value="24">
           </div>
           <div class="opt-row">
             <span class="opt-label">When a middle section is erased</span>
@@ -454,7 +455,7 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
           </div>
           <div class="opt-row" style="margin-top:var(--sp-4);">
             <span class="opt-label">Simplify (fewer points) <span class="readout" id="simpOut"></span></span>
-            <input type="range" id="simpTol" min="0" max="30" step="1" value="0">
+            <input type="range" aria-label="Simplify amount" id="simpTol" min="0" max="30" step="1" value="0">
             <div class="help" id="simpInfo">Removes points that do not change the shape by more than this distance.</div>
             <div class="btn-row"><button class="btn btn-ghost btn-sm" data-act="simplify" id="btnSimplify" disabled>Apply simplify</button></div>
           </div>
@@ -465,7 +466,7 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
           </div>
           <div class="opt-row" style="margin-top:var(--sp-4);">
             <span class="opt-label">Add a GPX file</span>
-            <input type="file" id="addFile" accept=".gpx" style="font-size:0.78rem; width:100%;">
+            <input type="file" aria-label="Add a GPX file" id="addFile" accept=".gpx" style="font-size:0.78rem; width:100%;">
             <div class="radio-list" style="margin-top:0.4rem;">
               <label><input type="radio" name="addMode" value="add" checked> Add it as another piece</label>
               <label><input type="radio" name="addMode" value="replace"> Replace the current track</label>
@@ -482,7 +483,8 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
         <a class="btn btn-ghost btn-sm" href="<?= htmlspecialchars($cfg['feedback']) ?>" target="_blank" rel="noopener">Send feedback</a>
       </div>
       <div class="pnl" style="border-bottom:none;">
-        <p class="help" style="margin-top:0;">Map data &copy; OpenStreetMap contributors. Trail routing by our BRouter server, elevations from Open-Meteo (Copernicus DEM).</p>
+        <p class="help" style="margin-top:0;"><strong>Safety:</strong> <?= htmlspecialchars(safety_disclaimer_text()) ?></p>
+        <p class="help">Map data &copy; OpenStreetMap contributors. Trail routing by our BRouter server, elevations from Open-Meteo (Copernicus DEM). <a href="terms.php" target="_blank" rel="noopener">Terms</a> &middot; <a href="privacy.php" target="_blank" rel="noopener">Privacy</a> &middot; <a href="accessibility.php" target="_blank" rel="noopener">Accessibility</a></p>
       </div>
     </aside>
 
@@ -546,7 +548,7 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
     <label class="chk"><input type="checkbox" id="optStart"> <span id="optStartLabel">Move the starting point to the low end of the track</span></label>
     <div class="opt-row">
       <span class="opt-label">Note for this version (optional)</span>
-      <input type="text" id="optLabel" maxlength="80" placeholder="e.g. Trimmed the drive home" style="width:100%; padding:0.5rem 0.65rem; border:1px solid var(--border); border-radius:var(--r-md); font-family:var(--font-sans); font-size:0.85rem;">
+      <input type="text" aria-label="Note for this saved version" id="optLabel" maxlength="80" placeholder="e.g. Trimmed the drive home" style="width:100%; padding:0.5rem 0.65rem; border:1px solid var(--border); border-radius:var(--r-md); font-family:var(--font-sans); font-size:0.85rem;">
     </div>
     <div class="warn" id="saveWarn" style="display:none;"></div>
     <p class="help">The summit keeps every earlier version. You can restore the original from Saved versions at any time.
@@ -574,5 +576,6 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
 
 <script>window.GPX_EDITOR_CFG = <?= json_encode($cfg, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="gpx_editor.js?v=<?= $v('gpx_editor.js') ?>"></script>
+<?php site_a11y_assets(); ?>
 </body>
 </html>

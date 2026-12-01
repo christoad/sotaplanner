@@ -30,7 +30,7 @@ $bkey = defined('GOOGLE_MAPS_BROWSER_KEY') ? GOOGLE_MAPS_BROWSER_KEY : '';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>About | SOTA Planner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { font-size: 16px; -webkit-font-smoothing: antialiased; }
@@ -41,8 +41,8 @@ $bkey = defined('GOOGLE_MAPS_BROWSER_KEY') ? GOOGLE_MAPS_BROWSER_KEY : '';
       --bg-3:          #E5E2DA;
       --ink:           #1C1B19;
       --ink-2:         #4A4844;
-      --ink-3:         #8C8A86;
-      --ink-4:         #B8B5B0;
+      --ink-3:         #6B6964;
+      --ink-4:         #73706B;
       --accent:        oklch(52% 0.13 50);
       --accent-2:      oklch(44% 0.13 50);
       --accent-bg:     oklch(96% 0.04 65);
@@ -267,14 +267,6 @@ $bkey = defined('GOOGLE_MAPS_BROWSER_KEY') ? GOOGLE_MAPS_BROWSER_KEY : '';
     .empty-note { padding: var(--sp-6) 0; text-align: center; color: var(--ink-3); font-size: 0.9rem; }
 
     /* ── Footer ── */
-    footer {
-      text-align: center;
-      padding: 1.5rem 1rem;
-      color: var(--ink-4);
-      font-size: 0.78rem;
-    }
-    footer a { color: var(--ink-4); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
 
     @media (max-width: 600px) {
       .topbar { padding: 0 var(--sp-4); }
@@ -373,10 +365,9 @@ $bkey = defined('GOOGLE_MAPS_BROWSER_KEY') ? GOOGLE_MAPS_BROWSER_KEY : '';
                 <span class="credit-what">Satellite imagery, and the AT&amp;T, T-Mobile and Verizon LTE cell coverage layers (United States).</span>
             </li>
             <li>
-                <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a>,
-                <a href="https://fonts.google.com/" target="_blank" rel="noopener">Google Fonts</a> (DM Sans and DM Mono) and
-                <a href="https://motion.dev/" target="_blank" rel="noopener">Motion</a>
-                <span class="credit-what">Open-source mapping, typefaces, and animation used throughout the site.</span>
+                <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a> and the
+                DM Sans, DM Mono, DM Serif Display and Overpass typefaces (<a href="https://openfontlicense.org/" target="_blank" rel="noopener">SIL Open Font License</a>)
+                <span class="credit-what">Open-source mapping and typefaces used throughout the site, served from our own server.</span>
             </li>
         </ul>
     </div>
@@ -444,12 +435,7 @@ $bkey = defined('GOOGLE_MAPS_BROWSER_KEY') ? GOOGLE_MAPS_BROWSER_KEY : '';
 
 </div>
 
-<footer>
-    SOTA Planner &nbsp;·&nbsp;
-    <a href="changelog.php">v<?= APP_VERSION ?></a>
-    &nbsp;·&nbsp;
-    <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 document.getElementById('toggle-table-btn')?.addEventListener('click', function () {
@@ -615,7 +601,7 @@ document.getElementById('toggle-table-btn')?.addEventListener('click', function 
 </script>
 <?php endif; ?>
 
-<script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
+<script src="assets/vendor/markerclusterer-2.6.2/index.min.js"></script>
 <script>
 let allSummits = [];
 let map, clusterer, infoWindow;

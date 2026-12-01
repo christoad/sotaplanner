@@ -678,13 +678,13 @@ $share_url = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'sotaplanner.com') . rtrim(d
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Multi-Activation | SOTAplanner</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="assets/fonts/fonts.css" rel="stylesheet">
+<link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
+<script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
 <style>
 :root {
   --bg: #F7F6F3; --bg-2: #EFEDE8; --bg-3: #E5E2DA;
-  --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #8C8A86; --ink-4: #B8B5B0;
+  --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #6B6964; --ink-4: #73706B;
   --accent: oklch(52% 0.13 50); --accent-2: oklch(44% 0.13 50);
   --accent-bg: oklch(96% 0.04 65); --accent-border: oklch(84% 0.08 65);
   --green: #2D8653; --green-bg: #EBF5EF;
@@ -1244,7 +1244,7 @@ a:hover { text-decoration: underline; }
         <input type="hidden" name="bk" value="1">
         <input type="hidden" name="group" value="<?= $current_group['id'] ?>">
         <input type="hidden" name="activation_time" value="<?= $activation_time_min ?>">
-        <input type="text" name="name" class="form-input" placeholder="Route name (optional)" value="<?= htmlspecialchars($multi_name) ?>">
+        <input type="text" name="name" class="form-input" aria-label="Route name" placeholder="Route name (optional)" value="<?= htmlspecialchars($multi_name) ?>">
         <button type="submit" class="btn btn-primary btn-sm">Save</button>
       </form>
       <form method="POST" id="delete-form" style="display:none">
@@ -1555,7 +1555,7 @@ a:hover { text-decoration: underline; }
           <div class="tile-next-label">Finish at</div>
           <div class="act-stat" id="finish-stat"><span class="act-val finish-val"><?= htmlspecialchars($finish_text) ?></span> <button type="button" class="act-edit" title="Change where the route finishes" aria-label="Edit finish address" onclick="editFinish()"><?= $EDIT_SVG ?></button></div>
           <div class="finish-edit" id="finish-edit" hidden>
-            <select class="tile-next-select" id="finish-select" onchange="finishChosen(this.value)">
+            <select class="tile-next-select" aria-label="Where the route ends" id="finish-select" onchange="finishChosen(this.value)">
               <option value="0"<?= !$end_other ? ' selected' : '' ?>><?= $selected_address ? htmlspecialchars(multi_leg_address_label($selected_address)) . ' (start address)' : 'Last trailhead (no address)' ?></option>
               <?php foreach ($dash_addresses as $_a): if ($selected_address && (int)$_a['id'] === (int)$selected_address['id']) continue; ?>
               <option value="<?= (int)$_a['id'] ?>"<?= ($end_other && (int)$finish_addr['id'] === (int)$_a['id']) ? ' selected' : '' ?>><?= htmlspecialchars(multi_leg_address_label($_a)) ?></option>
@@ -1732,9 +1732,7 @@ a:hover { text-decoration: underline; }
 
 </div>
 
-<footer class="footer">
-  SOTAplanner &nbsp;·&nbsp; <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 const MAP_STOPS = <?= json_encode($map_stops, JSON_UNESCAPED_UNICODE) ?>;
@@ -2575,7 +2573,7 @@ function buildOtherSummitsLayer() {
         const icon = L.divIcon({ className: '', html: '<div class="lmap-other">' + s.points + '</div>', iconSize: [18, 18], iconAnchor: [9, 9] });
         const marker = L.marker([s.lat, s.lng], { icon: icon });
         const popupHtml = '<div style="font-weight:600; font-size:0.85rem;">' + s.name + '</div>'
-            + '<div style="font-family:monospace; font-size:0.72rem; color:#8C8A86; margin-bottom:8px;">' + s.ref + '</div>'
+            + '<div style="font-family:monospace; font-size:0.72rem; color:#6B6964; margin-bottom:8px;">' + s.ref + '</div>'
             + '<button class="lmap-add-btn" onclick="addSummitToRoute(' + s.id + ')">+ Add to Route</button>';
         marker.bindPopup(popupHtml);
         marker.addTo(layer);
@@ -2634,7 +2632,7 @@ function loadAllSummits() {
                 const icon = L.divIcon({ className: '', html: '<div class="lmap-other lmap-global">' + s.points + '</div>', iconSize: [18, 18], iconAnchor: [9, 9] });
                 const marker = L.marker([s.lat, s.lng], { icon: icon });
                 marker.bindPopup('<div style="font-weight:600; font-size:0.85rem;">' + escapeHtmlMap(s.name) + '</div>'
-                    + '<div style="font-family:monospace; font-size:0.72rem; color:#8C8A86; margin-bottom:2px;">' + escapeHtmlMap(s.ref) + '</div>'
+                    + '<div style="font-family:monospace; font-size:0.72rem; color:#6B6964; margin-bottom:2px;">' + escapeHtmlMap(s.ref) + '</div>'
                     + '<div style="font-size:0.72rem; color:#4A4844; margin-bottom:8px;">' + s.points + ' pt' + (s.points === 1 ? '' : 's') + ', ' + s.alt_ft.toLocaleString() + ' ft</div>'
                     + '<button class="lmap-add-btn" onclick="addNewSummitToRoute(\'' + escapeHtmlMap(s.ref) + '\', this)">+ Add to Route</button>');
                 marker.addTo(layer);

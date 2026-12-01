@@ -438,7 +438,7 @@ $is_first_visit = !$managing_group_id;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage Dashboards | SOTA Planner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>
 :root {
     --bg:           #F7F6F3;
@@ -446,8 +446,8 @@ $is_first_visit = !$managing_group_id;
     --bg-3:         #E5E2DA;
     --ink:          #1C1B19;
     --ink-2:        #4A4844;
-    --ink-3:        #8C8A86;
-    --ink-4:        #B8B5B0;
+    --ink-3:        #6B6964;
+    --ink-4:        #73706B;
     --accent:       oklch(52% 0.13 50);
     --accent-2:     oklch(44% 0.13 50);
     --accent-bg:    oklch(96% 0.04 65);
@@ -1007,7 +1007,7 @@ a:hover { text-decoration: underline; }
                                 <span id="pace-display" style="font-size: 1.25rem; font-weight: 600; color: var(--ink);"><?= $pace_pct ?>%</span>
                                 <span id="pace-label" style="font-size: 0.8rem; color: var(--ink-3);"><?= $pace_label ?></span>
                             </div>
-                            <input type="range" name="pace_pct" id="pace-slider"
+                            <input type="range" name="pace_pct" aria-label="Hiking pace" id="pace-slider"
                                    min="50" max="200" step="5" value="<?= $pace_pct ?>"
                                    style="width: 100%; accent-color: var(--accent);"
                                    oninput="updatePaceDisplay(this.value)">
@@ -1149,9 +1149,7 @@ a:hover { text-decoration: underline; }
     </div><!-- .groups-grid -->
 </div><!-- .page -->
 
-<footer class="footer">
-    SOTA Planner &nbsp;·&nbsp; <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <!-- Create Group Modal -->
 <div id="createGroupModal" class="modal-overlay" onclick="if(event.target===this)this.classList.remove('open')">

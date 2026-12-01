@@ -312,7 +312,7 @@ function pdf_weather_block($pdf, $page_w, $w, $units, $arrive_clock_min, $depart
     }
 
     $need = 1.7 + 0.2 * (count($rows) + 1);
-    if ($pdf->GetY() + $need > 10.3) $pdf->AddPage();
+    if ($pdf->GetY() + $need > 10.05) $pdf->AddPage();
 
     $pdf->Ln(0.12);
     $pdf->SetFont('Helvetica', 'B', 9);
@@ -499,15 +499,17 @@ class SotaPDF extends FPDF {
         $this->Line(0.6, 0.55, $this->GetPageWidth() - 0.6, 0.55);
         $this->SetY(0.7);
     }
+    // Every page ends with the site's safety note (same wording as the login page and site footer)
     function Footer() {
-        $this->SetY(-0.55);
         $this->SetDrawColor(229, 226, 218);
-        $this->Line(0.6, $this->GetY(), $this->GetPageWidth() - 0.6, $this->GetY());
-        $this->SetY(-0.45);
-        $this->SetFont('Helvetica', '', 7.5);
-        $this->SetTextColor(140, 138, 134);
-        $this->Cell(0, 0.25, pdftext('Offline reference only. Verify conditions before you go.'), 0, 0, 'L');
-        $this->Cell(0, 0.25, 'Page ' . $this->PageNo() . ' / {nb}', 0, 0, 'R');
+        $this->Line(0.6, $this->GetPageHeight() - 0.82, $this->GetPageWidth() - 0.6, $this->GetPageHeight() - 0.82);
+        $this->SetFont('Helvetica', '', 7);
+        $this->SetTextColor(90, 88, 84);
+        $this->SetXY(0.6, -0.76);
+        $this->MultiCell($this->GetPageWidth() - 1.2 - 0.85, 0.125,
+            pdftext('Safety first. ' . safety_disclaimer_text() . ' Offline reference only, so information may be out of date. Terms of Use: sotaplanner.com/terms.php'), 0, 'L');
+        $this->SetXY($this->GetPageWidth() - 0.6 - 0.8, -0.76);
+        $this->Cell(0.8, 0.125, 'Page ' . $this->PageNo() . ' / {nb}', 0, 0, 'R');
     }
 }
 
@@ -516,7 +518,7 @@ $pdf = new SotaPDF('P', 'in', 'Letter');
 $pdf->docTitle = $route_title;
 $pdf->AliasNbPages();
 $pdf->SetMargins(0.6, 0.6, 0.6);
-$pdf->SetAutoPageBreak(true, 0.7);
+$pdf->SetAutoPageBreak(true, 0.95); // room for the safety note in the page footer
 $page_w = 8.5 - 1.2; // printable width between margins
 
 // ── Cover page ──────────────────────────────────────────────────────────
@@ -730,7 +732,7 @@ schedule_header($pdf, $page_w);
 $pdf->SetFont('Helvetica', '', 8.5);
 $schedule_breaks = function ($pos) use ($pdf, $page_w, &$break_rows, $start_time_min) {
     foreach ($break_rows[$pos] ?? [] as $b) {
-        if ($pdf->GetY() > 10.0) { $pdf->AddPage(); schedule_header($pdf, $page_w); }
+        if ($pdf->GetY() > 9.85) { $pdf->AddPage(); schedule_header($pdf, $page_w); }
         $pdf->SetFont('Helvetica', 'I', 8.5);
         $pdf->Cell(0.35, 0.24, '');
         $pdf->Cell($page_w - 0.35 - 0.7 - 1.0 - 1.15 - 1.15, 0.24, pdftext('Break, ' . formatTime($b['min'])));
@@ -743,7 +745,7 @@ $schedule_breaks = function ($pos) use ($pdf, $page_w, &$break_rows, $start_time
 };
 foreach ($stops as $i => $stop) {
     $schedule_breaks($i);
-    if ($pdf->GetY() > 10.0) { $pdf->AddPage(); schedule_header($pdf, $page_w); $pdf->SetFont('Helvetica', '', 8.5); }
+    if ($pdf->GetY() > 9.85) { $pdf->AddPage(); schedule_header($pdf, $page_w); $pdf->SetFont('Helvetica', '', 8.5); }
     $arrive_min = null; $depart_min = null;
     foreach ($milestones as $m) {
         if (($m['stop_i'] ?? null) === $i && $m['short'] === 'Arrive') $arrive_min = $m['min'];
@@ -767,7 +769,7 @@ foreach ([['#', 0.35], ['Summit', $page_w - 0.35 - 1.1 - 1.1 - 1.4], ['Hike (RT)
 $pdf->Ln();
 $pdf->SetFont('Helvetica', '', 8.5);
 foreach ($stops as $i => $stop) {
-    if ($pdf->GetY() > 10.0) { $pdf->AddPage(); $pdf->SetFont('Helvetica', '', 8.5); }
+    if ($pdf->GetY() > 9.85) { $pdf->AddPage(); $pdf->SetFont('Helvetica', '', 8.5); }
     $name_col = $page_w - 0.35 - 1.1 - 1.1 - 1.4;
     $pdf->Cell(0.35, 0.24, (string)($i + 1));
     $pdf->Cell($name_col, 0.24, pdftext($stop['name']));

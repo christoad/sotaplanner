@@ -696,7 +696,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Add Summits | SOTA Planner</title>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="assets/fonts/fonts.css" rel="stylesheet">
   <style>
     :root {
       --bg:            #F7F6F3;
@@ -704,8 +704,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
       --bg-3:          #E5E2DA;
       --ink:           #1C1B19;
       --ink-2:         #4A4844;
-      --ink-3:         #8C8A86;
-      --ink-4:         #B8B5B0;
+      --ink-3:         #6B6964;
+      --ink-4:         #73706B;
       --accent:        oklch(52% 0.13 50);
       --accent-2:      oklch(44% 0.13 50);
       --accent-bg:     oklch(96% 0.04 65);
@@ -1199,7 +1199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
           <div>
             <label class="form-label">Radius</label>
             <div style="display:flex; align-items:center; gap:0.4rem;">
-              <input type="number" class="form-input" id="area_radius" value="25" min="1" max="300" style="width:72px;">
+              <input type="number" class="form-input" aria-label="Search radius" id="area_radius" value="25" min="1" max="300" style="width:72px;">
               <span style="font-size:0.875rem; color:var(--ink-3); white-space:nowrap;"><?= getUserUnits($db) === 'metric' ? 'km' : 'miles' ?></span>
             </div>
           </div>
@@ -1286,12 +1286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
   </div>
 </div>
 
-<footer style="text-align:center; padding:2rem 1rem 1.5rem; color:var(--ink-4); font-size:0.78rem;">
-  SOTA Planner &nbsp;·&nbsp;
-  <a href="changelog.php" style="color:var(--ink-4); text-decoration:none;">v<?= APP_VERSION ?></a>
-  &nbsp;·&nbsp;
-  <a href="about.php#credits" style="color:var(--ink-4); text-decoration:none;">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com" style="color:var(--ink-4); text-decoration:none;">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 document.addEventListener('click', function(e) {

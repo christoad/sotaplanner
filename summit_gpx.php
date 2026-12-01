@@ -129,9 +129,9 @@ $gpx_data = $stmt->fetch();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GPS Track - <?= htmlspecialchars($summit['name']) ?> - SOTA Planner</title>
-    <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@300;600;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
+    <script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
     <style>
         :root {
             --navy: #1E3A5F;
@@ -263,7 +263,7 @@ $gpx_data = $stmt->fetch();
 
         .stat-secondary {
             font-size: 0.75rem;
-            color: #999;
+            color: #6B6964;
         }
 
         #gpx-map {
@@ -413,7 +413,7 @@ $gpx_data = $stmt->fetch();
                         Upload New GPS Track (replaces current)
                     </summary>
                     <form method="POST" enctype="multipart/form-data" style="margin-top: 1rem;">
-                        <input type="file" name="gpx_file" accept=".gpx" required style="margin-bottom: 0.5rem;">
+                        <input type="file" name="gpx_file" aria-label="GPX file" accept=".gpx" required style="margin-bottom: 0.5rem;">
                         <button type="submit" class="btn">Upload & Analyze</button>
                     </form>
                 </details>
@@ -487,7 +487,7 @@ $gpx_data = $stmt->fetch();
                 })
                 .catch(err => {
                     console.error('Error loading GPX:', err);
-                    document.getElementById('gpx-map').innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #999;">Unable to load GPS track</div>';
+                    document.getElementById('gpx-map').innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #6B6964;">Unable to load GPS track</div>';
                 });
             </script>
 
@@ -505,7 +505,7 @@ $gpx_data = $stmt->fetch();
                 
                 <form method="POST" enctype="multipart/form-data">
                     <div style="display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem;">
-                        <input type="file" name="gpx_file" accept=".gpx" required
+                        <input type="file" name="gpx_file" aria-label="GPX file" accept=".gpx" required
                                style="flex: 1; padding: 0.5rem; border: 2px solid #ddd; border-radius: 4px;">
                         <button type="submit" class="btn">Upload & Analyze</button>
                     </div>
@@ -533,7 +533,7 @@ $gpx_data = $stmt->fetch();
         <div style="background: white; border-radius: 12px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.3);">
             <div style="padding: 1.5rem; border-bottom: 2px solid #f0f0f0; display: flex; justify-content: space-between; align-items: center;">
                 <h2 id="helpModalTitle" style="margin: 0; color: var(--peak-brown); font-size: 1.5rem;"></h2>
-                <button onclick="closeHelp()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #999;">×</button>
+                <button onclick="closeHelp()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #6B6964;">×</button>
             </div>
             <div id="helpModalContent" style="padding: 1.5rem; line-height: 1.6;"></div>
         </div>
@@ -575,5 +575,6 @@ $gpx_data = $stmt->fetch();
         if (e.key === 'Escape') closeHelp();
     });
     </script>
+<?php site_footer(); ?>
 </body>
 </html>

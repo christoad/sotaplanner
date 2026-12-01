@@ -105,11 +105,11 @@ $google_maps = "https://www.google.com/maps/search/" . urlencode($summit_name . 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Find Trail for <?= htmlspecialchars($summit_name) ?></title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>
     :root {
       --bg: #F7F6F3; --bg-2: #EFEDE8; --bg-3: #E5E2DA;
-      --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #8C8A86; --ink-4: #B8B5B0;
+      --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #6B6964; --ink-4: #73706B;
       --accent: oklch(52% 0.13 50); --accent-2: oklch(44% 0.13 50);
       --accent-bg: oklch(96% 0.04 65); --accent-border: oklch(84% 0.08 65);
       --green: oklch(52% 0.13 155); --green-bg: oklch(95% 0.04 155);
@@ -341,12 +341,7 @@ $google_maps = "https://www.google.com/maps/search/" . urlencode($summit_name . 
 
     </div>
 
-<footer style="text-align:center; padding:1.5rem 1rem; color:var(--ink-4); font-size:0.78rem;">
-  SOTA Planner &nbsp;·&nbsp;
-  <a href="changelog.php" style="color:var(--ink-4); text-decoration:none;">v<?= APP_VERSION ?></a>
-  &nbsp;·&nbsp;
-  <a href="about.php#credits" style="color:var(--ink-4); text-decoration:none;">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com" style="color:var(--ink-4); text-decoration:none;">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 document.addEventListener('click', function(e) {

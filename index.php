@@ -621,7 +621,7 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
     ?>
     <tr class="<?= trim($row_class) ?>" data-summit-id="<?= $summit['id'] ?>" onclick="<?= $onclick ?>"<?= $row_attrs ?>>
         <td class="td-select" onclick="event.stopPropagation()">
-            <input type="checkbox" class="row-select" data-id="<?= $summit['id'] ?>" onchange="toggleRowSelect(<?= $summit['id'] ?>, this.checked)">
+            <input type="checkbox" class="row-select" aria-label="Select <?= htmlspecialchars($summit['name'] ?? 'summit') ?>" data-id="<?= $summit['id'] ?>" onchange="toggleRowSelect(<?= $summit['id'] ?>, this.checked)">
         </td>
         <td class="td-main" onclick="event.stopPropagation()">
             <a href="summit_detail.php?id=<?= $summit['id'] ?>&group=<?= $current_group['id'] ?>" style="text-decoration:none">
@@ -786,8 +786,8 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOTAplanner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
     <style>
     /* === Alpine Precision Design System === */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -799,8 +799,8 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
       --bg-3:          #E5E2DA;
       --ink:           #1C1B19;
       --ink-2:         #4A4844;
-      --ink-3:         #8C8A86;
-      --ink-4:         #B8B5B0;
+      --ink-3:         #6B6964;
+      --ink-4:         #73706B;
       --accent:        oklch(52% 0.13 50);
       --accent-2:      oklch(44% 0.13 50);
       --accent-bg:     oklch(96% 0.04 65);
@@ -1629,7 +1629,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
         <div class="ctx-group">
             <span class="ctx-label">Dashboard</span>
             <form method="POST" style="display:contents">
-                <select name="planning_group_id" class="select-inline" onchange="this.form.submit()">
+                <select name="planning_group_id" aria-label="Dashboard" class="select-inline" onchange="this.form.submit()">
                     <?php foreach ($all_groups as $group): ?>
                         <option value="<?= $group['id'] ?>" <?= ($current_group && $current_group['id'] == $group['id']) ? 'selected' : '' ?>>
                             <?= htmlspecialchars($group['name']) ?>
@@ -1653,7 +1653,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             <div class="ctx-group">
             <span class="ctx-label">From</span>
             <form method="POST" style="display:contents">
-                <select name="address_id" class="select-inline"
+                <select name="address_id" aria-label="Starting address" class="select-inline"
                         data-current="<?= $selected_address ? (int)$selected_address['id'] : '' ?>"
                         onchange="if (this.value === 'add_another') { this.value = this.dataset.current; window.location = 'planning_groups.php?manage_group=<?= (int)$current_group['id'] ?>&amp;add_address=1'; } else { this.form.submit(); }">
                     <?php foreach ($all_addresses as $addr): ?>
@@ -1793,7 +1793,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             </div>
             <div class="toolbar-sep"></div>
             <span class="toolbar-label">Points</span>
-            <select class="select-inline" id="min_pts_select" onchange="changeMinPts(this.value)" style="max-width:110px;">
+            <select class="select-inline" aria-label="Minimum points" id="min_pts_select" onchange="changeMinPts(this.value)" style="max-width:110px;">
                 <option value="0"<?= $min_pts === 0 ? ' selected' : '' ?>>All</option>
                 <option value="2"<?= $min_pts === 2 ? ' selected' : '' ?>>2+</option>
                 <option value="4"<?= $min_pts === 4 ? ' selected' : '' ?>>4+</option>
@@ -1821,7 +1821,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             </button>
             <div class="toolbar-sep"></div>
             <span style="font-size:0.78rem; color:var(--ink-3); white-space:nowrap">Activation</span>
-            <input type="number" id="activation_time" value="<?= $activation_time ?>" min="15" max="300" step="15" class="number-input-sm">
+            <input type="number" aria-label="Activation time in minutes" id="activation_time" value="<?= $activation_time ?>" min="15" max="300" step="15" class="number-input-sm">
             <span style="font-size:0.78rem; color:var(--ink-3)">min</span>
             <?php if ($selected_address && GOOGLE_MAPS_API_KEY !== 'YOUR_API_KEY_HERE'): ?>
                 <div class="toolbar-sep"></div>
@@ -1903,7 +1903,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
                 <thead>
                     <tr>
                         <th class="td-select" onclick="event.stopPropagation()">
-                            <input type="checkbox" id="select-all-rows" onclick="event.stopPropagation()" onchange="toggleSelectAllRows(this.checked)">
+                            <input type="checkbox" aria-label="Select all summits" id="select-all-rows" onclick="event.stopPropagation()" onchange="toggleSelectAllRows(this.checked)">
                         </th>
                         <th class="th-summit <?= $sort_by === 'name' ? 'sorted' : '' ?>" onclick="sortTable('name')">
                             <span class="th-summit-wrap">
@@ -1990,7 +1990,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
                     ?>
                     <tr class="multi-summary-row<?= $multi_ready ? '' : ' multi-not-ready' ?>" data-multi-id="<?= $ml['multi_id'] ?>" onclick="window.location='multi_activate.php?id=<?= $ml['multi_id'] ?>&group=<?= $current_group['id'] ?>'">
                         <td class="td-select" onclick="event.stopPropagation()">
-                            <input type="checkbox" class="multi-row-select" data-multi-id="<?= $ml['multi_id'] ?>" onchange="toggleMultiRowSelect(<?= $ml['multi_id'] ?>, this.checked)">
+                            <input type="checkbox" aria-label="Select this route" class="multi-row-select" data-multi-id="<?= $ml['multi_id'] ?>" onchange="toggleMultiRowSelect(<?= $ml['multi_id'] ?>, this.checked)">
                         </td>
                         <td class="td-main">
                             <button type="button" class="multi-expand-btn<?= $ml['is_expanded'] ? ' open' : '' ?>" id="multi-toggle-<?= $ml['multi_id'] ?>" onclick="event.stopPropagation(); toggleMultiNested(<?= $ml['multi_id'] ?>)" title="Expand/collapse summits">
@@ -2067,9 +2067,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
 
 </div><!-- /.page -->
 
-<footer class="footer">
-    SOTAplanner &nbsp;·&nbsp; <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <!-- How It Works Modal -->
 <div id="howModal" class="modal-overlay" onclick="if(event.target===this)this.style.display='none'">
@@ -2775,7 +2773,7 @@ window.addEventListener('load', function() { show(0); });
 </script>
 <?php endif; ?>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
 <script>
 // ── Dashboard map view ────────────────────────────────────────────────────
 const DASH_SUMMITS = <?= $map_json ?>;

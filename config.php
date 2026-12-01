@@ -1,5 +1,5 @@
 <?php
-define('APP_VERSION', '2026.11');
+define('APP_VERSION', '2026.12');
 
 // Errors: shown on staging/dev and in CLI (cron logs), never shown to visitors on the live site,
 // where they could reveal server paths and internals. They still go to the PHP error log there.
@@ -1281,14 +1281,19 @@ function logActivity($db, $event_type, $subject = '', $detail = '', $group_name 
         ")->execute([$callsign, $login_type, $event_type,
                      substr($subject, 0, 255), substr($detail, 0, 255),
                      substr($group_name, 0, 255), $ip]);
+        // Privacy policy promise: IP addresses are kept for 90 days, then cleared (the event stays).
+        // Done now and then here instead of in a cron so every copy of the site keeps to it.
+        if (mt_rand(1, 50) === 1) {
+            $db->exec("UPDATE activity_log SET ip_address = NULL WHERE ip_address IS NOT NULL AND event_time < NOW() - INTERVAL 90 DAY");
+        }
     } catch (PDOException $e) { /* table may not exist yet, run db_migrate.php */ }
 
-    // Flat log file outside web root, never truncated, survives DB resets
+    // Flat log file outside web root, survives DB resets. No IP address here (it is never trimmed).
     $log_path = dirname(__DIR__) . '/logs/sotaplanner_activity.log';
     @mkdir(dirname($log_path), 0750, true);
     @file_put_contents(
         $log_path,
-        implode("\t", [date('Y-m-d H:i:s'), $callsign, $login_type, $event_type, $subject, $detail, $group_name, $ip]) . "\n",
+        implode("\t", [date('Y-m-d H:i:s'), $callsign, $login_type, $event_type, $subject, $detail, $group_name]) . "\n",
         FILE_APPEND | LOCK_EX
     );
 }
@@ -1357,3 +1362,6 @@ function format_time_duration($seconds) {
 
 // Beta tester list (Admin Mode) and the BETA tag on the user chip
 require_once __DIR__ . "/beta_lib.php";
+
+// Shared footer: safety note, legal links, accessibility helpers (site_footer())
+require_once __DIR__ . "/site_footer.php";

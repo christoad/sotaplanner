@@ -2,14 +2,13 @@
 require_once 'config.php';
 require_once 'weather_lib.php';
 
+require_once 'invite_lib.php';
 $db = getDbConnection();
 
-if (!isset($_GET['id'])) {
-    http_response_code(404);
-    die('<h1>Invitation not found.</h1>');
-}
-
-$pa_id = (int)$_GET['id'];
+// Private ?t=<token> link, or an old ?id= link (see invite_lib.php for the rules)
+$pa_id = invite_resolve($db, 'activation_invite.php');
+if (is_array($pa_id)) invite_error_page($pa_id['error']);
+$pa_token = invite_token($db, $pa_id);
 
 $stmt = $db->prepare("
     SELECT pa.id as pa_id, pa.summit_id, pa.planning_group_id, pa.planned_date,
@@ -42,12 +41,13 @@ if (!$pa) {
 ?><!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><title>Invitation Not Found</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600&display=swap" rel="stylesheet">
+<link href="assets/fonts/fonts.css" rel="stylesheet">
 <style>body{font-family:'DM Sans',sans-serif;text-align:center;padding:4rem;color:#1C1B19;background:#F7F6F3;}</style>
 </head>
 <body>
     <h1>Invitation Not Found</h1>
     <p>This invitation may have expired or the link may be incorrect.</p>
+<?php site_footer(); ?>
 </body>
 </html>
 <?php exit; }
@@ -62,7 +62,7 @@ if ($pa['planned_date'] < date('Y-m-d')) {
 ?><!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><title>Activation Complete</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<link href="assets/fonts/fonts.css" rel="stylesheet">
 <style>
 body{font-family:'DM Sans',sans-serif;text-align:center;padding:4rem;background:#F7F6F3;color:#1C1B19;}
 h1{font-family:'DM Serif Display',Georgia,serif;font-size:2rem;font-style:italic;font-weight:400;margin-bottom:1rem;}
@@ -73,6 +73,7 @@ h1{font-family:'DM Serif Display',Georgia,serif;font-size:2rem;font-style:italic
     <p><?= htmlspecialchars($pa['callsigns']) ?> completed
        <strong><?= htmlspecialchars($pa['summit_name']) ?></strong>
        on <?= date('F j, Y', strtotime($pa['planned_date'])) ?>.</p>
+<?php site_footer(); ?>
 </body>
 </html>
 <?php exit; }
@@ -282,10 +283,9 @@ $difficulty_labels = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>You're Invited: <?= htmlspecialchars($pa['summit_name']) ?> SOTA Activation</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
+    <script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
     <style>
         /* ── Design tokens ── */
         :root {
@@ -294,8 +294,8 @@ $difficulty_labels = [
             --bg-3:      #E5E2DA;
             --ink:       #1C1B19;
             --ink-2:     #4A4844;
-            --ink-3:     #8C8A86;
-            --ink-4:     #B8B5B0;
+            --ink-3:     #6B6964;
+            --ink-4:     #73706B;
             --surface:   #FFFFFF;
             --border:    #E5E2DA;
             --border-2:  #D4D0C8;
@@ -824,7 +824,7 @@ $difficulty_labels = [
     </p>
     <?php endif; ?>
     <div class="hero-actions">
-        <a href="activation_ics.php?id=<?= $pa['pa_id'] ?>" class="hero-btn hero-btn-primary">
+        <a href="<?= htmlspecialchars(invite_ics_href($db, $pa['pa_id'])) ?>" class="hero-btn hero-btn-primary">
             Add to Calendar
         </a>
         <?php if ($trailhead_lat && $trailhead_lng): ?>
@@ -1169,7 +1169,7 @@ $difficulty_labels = [
         </span>
 
         <span class="map-sep">|</span>
-        <a href="load_gpx.php?id=<?= $gpx['id'] ?>&pa_id=<?= $pa_id ?>" download="<?= htmlspecialchars($gpx_download_name) ?>"
+        <a href="load_gpx.php?id=<?= $gpx['id'] ?>&<?= $pa_token ? 'pa=' . $pa_token : 'pa_id=' . $pa_id ?>" download="<?= htmlspecialchars($gpx_download_name) ?>"
            class="btn btn-ghost" style="font-size:0.75rem; height:28px; padding:0 0.75rem;">
             Download GPX ↓
         </a>
@@ -1593,8 +1593,6 @@ function openTrailheadDirections(lat, lng) {
     </div>
 </div>
 
-<footer class="invite-footer">
-    SOTA Planner &nbsp;·&nbsp; <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 </body>
 </html>

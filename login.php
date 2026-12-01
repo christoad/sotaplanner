@@ -143,7 +143,7 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOTA Planner | Plan Your Activations</title>
-    <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@300;600;800&display=swap" rel="stylesheet">
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -315,9 +315,18 @@ try {
             cursor: not-allowed;
         }
 
+        .agree-note {
+            font-size: 0.78rem;
+            color: #6B6964;
+            text-align: center;
+            margin-top: 0.75rem;
+            line-height: 1.45;
+        }
+        .agree-note a { color: #4A4844; }
+
         .coming-soon-note {
             font-size: 0.75rem;
-            color: #bbb;
+            color: #6B6964;
             text-align: center;
             margin-top: 0.5rem;
         }
@@ -334,14 +343,7 @@ try {
             text-align: left;
         }
 
-        footer {
-            text-align: center;
-            padding: 1.5rem 1rem 0;
-            color: #bbb;
-            font-size: 0.75rem;
-        }
 
-        footer a { color: #bbb; text-decoration: none; }
 
         /* Gentle fade-up on load (CSS only, so nothing depends on a CDN) */
         @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -502,6 +504,7 @@ try {
             </button>
             <p class="coming-soon-note">OAuth client registration pending with SOTA team</p>
         <?php endif; ?>
+        <p class="agree-note">By signing in you agree to the <a href="terms.php">Terms of Use</a> and <a href="privacy.php">Privacy Policy</a>.</p>
     </div>
 
     <div class="safety-note" role="note">
@@ -509,9 +512,7 @@ try {
         Mountaineering and hiking are inherently dangerous. Only hike within your physical abilities. Verify every route with multiple sources before you go, and check current conditions, weather and closures. Always tell someone you trust where you are headed and when you expect to be back.
     </div>
 
-    <footer>
-        <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; sotaplanner.com
-    </footer>
+    <?php site_footer(['safety' => false]); ?>
 </div>
 
 </div>
