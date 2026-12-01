@@ -21,7 +21,7 @@ The one place to see what's planned. Keep it short: one line per item, details l
 
 **Ready to start (nothing blocking)**
 - Site-wide search bar. Scope to agree with Chris first. Notes: "Queued projects (added 2026-10-28)".
-- Accessibility and cookie notice check (find out what's required before adding anything). Same notes.
+
 - Return trip and alternate destination pulldown on the summit page. Notes: `research/public-summit-pages.md`.
 - Visual polish, in order: dashboard hover effects, Community Growth chart animation, scroll reveals on About and Changelog, login hero gradient. Notes: "Visual sophistication backlog".
 - Icon and graphics redesign. Scope to agree with Chris first. Notes: "Queued projects (added 2026-11-16)".
@@ -193,6 +193,7 @@ Ideas for how it could appear in SOTAplanner (none decided):
 **Queued projects (added 2026-10-28), not started:**
 1. **Search bar on the main site.** Chris wants a site-wide search bar. Scope not yet defined (what it searches: summits on the current dashboard, the SOTA summit cache, help/about/changelog pages, or all of these). Confirm scope with Chris before building. The existing summit search in `sota_cache_helper.php` (indexed `sota_summit_index` table plus `sota_cache_norm.txt`) is the likely backend for summit lookups.
 2. **Accessibility and cookie disclosure, only if required.** First determine what is actually required for SOTAplanner (users worldwide, so consider GDPR/ePrivacy and UK rules for cookies, plus accessibility expectations such as WCAG 2.1 AA). Audit what the site sets: PHP session cookie, `sota_default_group` cookie, Google Maps and Google Fonts third-party loads, motion.dev CDN. Strictly necessary cookies may need only a disclosure line or privacy page rather than a consent banner. Then build whatever is needed: cookie/privacy notice, and an accessibility pass (contrast, focus states, keyboard navigation, alt text, ARIA labels, reduced-motion support). Report findings to Chris before adding banners.
+   **Review findings (2026-11-30; items 1 to 4 built on branch `legal-pages` 2026-12-01, Google Maps terms deferred by Chris as low risk):** no analytics or tracking cookies, so no consent banner is needed; cookies are the session plus `sota_default_group` / `sota_default_address_<id>` (1 year, preferences) and localStorage UI state, all strictly necessary. Missing: privacy policy, terms of use with a hiking safety disclaimer, any contact address, accessibility statement. Third-party loads to self-host: Google Fonts, Leaflet (unpkg), motion (jsdelivr). Other gaps: `activation_invite.php?id=` is sequential and shows callsigns, dates and live tracking links; `activity_log` and `../logs/sotaplanner_activity.log` keep IP addresses forever; Google Routes lines are drawn on Leaflet maps and geocoded address coordinates are kept permanently (Google Maps Platform terms); OSM and OpenTopoMap public tile servers are not for heavy use. Accessibility: `--ink-3` is 3.2:1 and `--ink-4` 1.9:1 on `--bg` (WCAG AA needs 4.5:1), 23 clickable divs/rows including the user chip menu are not keyboard reachable, 16 `outline:none` rules with few focus styles. No accessibility law clearly applies to a free, individual-run site today (EAA covers e-commerce and listed services; ADA Title III website-only claims need a physical-place link in the 9th Circuit), but WCAG 2.1 AA is the target.
 
 **Queued projects (added 2026-11-05), not started:**
 1. **S2S (summit-to-summit) line-of-sight mode.** An S2S mode you can switch on while viewing a summit you plan to activate, showing which other summits are reachable at a chosen frequency (2 m now, microwave later, which Chris is new to and wants to consult the brain trust on). Born from the SOTA Slack thread of 2026-11-04/05 (activation zone accuracy, then S2S planning). People and what they offered:
@@ -228,6 +229,15 @@ Always save Playwright screenshots to the `playwright/` folder in the project ro
 
 ### Testing gotcha: Multi-Activate saves real routes
 Opening `multi_activate.php?ids=...` (what the dashboard's Multi-Activate button does) immediately saves a new route on the dashboard, in the shared production database, even from staging. After an automated test, delete the test route again (POST `multi_ids=<id>` to `bulk_delete_summits.php`, which removes only the route, not its summits).
+
+### Legal pages and site footer (shipped to production 2026-12-01, commit `a285f7e`)
+- Shipped with Chris's OK after testing on slot A; starts the December 2026 update (`APP_VERSION` 2026.12). Live copies of the replaced files: `/home/chrisr069/sota_ship_backups/20261201-legal-pages/before.tgz`. Contact mailbox contact@sotaplanner.com created by Chris 2026-12-01. Chris's decisions the same day: any signed-in user being able to download any GPX file by id is fine (do not fix); Google Maps Platform terms (Routes lines on Leaflet, keeping geocoded coordinates) are low risk, leave them. A lawyer has not read the Terms yet; a DMCA agent is not registered.
+- Every page ends with `<?php site_footer(); ?>` (`site_footer.php`, loaded by `config.php`): the safety note (same words as the login page, `safety_disclaimer_text()`), links to About, Terms, Privacy, Accessibility, Credits and contact@sotaplanner.com (`SITE_CONTACT_EMAIL`), plus the site-wide accessibility helpers (visible keyboard focus, keyboard access for onclick boxes and rows and the `.user-chip` menu, Escape closes the menu, labels tied to fields, reduced motion). New pages must call it; full-screen tools call `site_a11y_assets()` and show `safety_disclaimer_text()` somewhere visible (GPX editor: bottom of the options column). Every generated PDF page footer carries `safety_disclaimer_text()` (`multi_activate_pdf.php`); new PDF or export code must do the same.
+- `terms.php`, `privacy.php`, `accessibility.php` share `legal_page_lib.php`. **Keep `privacy.php` true:** when a feature stores a new kind of personal data, adds a cookie or browser storage key, or makes the browser load a new outside service, update the Privacy Policy in the same branch. Chris has not had a lawyer read the Terms yet.
+- Fonts (`assets/fonts/fonts.css`), Leaflet 1.9.4 and markerclusterer 2.6.2 (`assets/vendor/`) are served from our own server; never link Google Fonts, unpkg or jsdelivr again.
+- Grey text tokens are `--ink-3: #6B6964` and `--ink-4: #73706B` (WCAG AA 4.5:1 on `--bg`); the old `#8C8A86` / `#B8B5B0` failed. Use these in new pages.
+- Invites: `activation_invite.php?t=<token>` via `invite_url()` / `invite_ics_href()` in `invite_lib.php`; never build `?id=` invite links. Old `?id=` links open for guests only when `legacy_id_link = 1` and the date has not passed.
+- `activity_log.ip_address` is cleared after 90 days (in `logActivity()`); the flat activity log file no longer records IPs.
 
 ### Security rules (audit 2026-11-27)
 - Any page or endpoint that takes a summit id must call `userCanAccessSummit($db, $summit)` (in `config.php`; Admin Mode passes) and refuse otherwise. Before the audit any signed-in user could open or edit any dashboard's summit by changing the id.
@@ -637,7 +647,7 @@ Never use emoji as icons or graphics anywhere in the app (buttons, labels, stat 
 ### Font
 
 ```html
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="assets/fonts/fonts.css" rel="stylesheet">  <!-- self-hosted since 2026-12-01; never link Google Fonts -->
 ```
 
 - **Body/UI font**: `'DM Sans', system-ui, sans-serif`
@@ -652,8 +662,8 @@ Never use emoji as icons or graphics anywhere in the app (buttons, labels, stat 
   --bg-3:          #E5E2DA;
   --ink:           #1C1B19;
   --ink-2:         #4A4844;
-  --ink-3:         #8C8A86;
-  --ink-4:         #B8B5B0;
+  --ink-3:         #6B6964;
+  --ink-4:         #73706B;
   --accent:        oklch(52% 0.13 50);
   --accent-2:      oklch(44% 0.13 50);
   --accent-bg:     oklch(96% 0.04 65);
@@ -989,14 +999,7 @@ Status badge (rounded pill, white text):
 
 ## Footer
 
-```html
-<footer style="text-align:center; padding:1.5rem 1rem; color:var(--ink-4); font-size:0.78rem;">
-    SOTA Planner &nbsp;·&nbsp;
-    <a href="changelog.php" style="color:var(--ink-4); text-decoration:none;">v<?= APP_VERSION ?></a>
-    &nbsp;·&nbsp;
-    <a href="https://sotaplanner.com" style="color:var(--ink-4); text-decoration:none;">sotaplanner.com</a>
-</footer>
-```
+Every page ends with `<?php site_footer(); ?>` (see "Legal pages and site footer"). Never write a page-specific footer.
 
 ---
 
