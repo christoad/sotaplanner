@@ -220,6 +220,22 @@ session_start();
       left: 0;
     }
 
+    /* Grouped bullets: one heading per tool, its features underneath */
+    .version-block li.group { padding-left: 0; }
+    .version-block li.group::before { content: none; }
+    .version-block .group-title {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .version-block li.group ul {
+      margin-top: 0.3rem;
+      padding-left: 0.85rem;
+      gap: 0.3rem;
+    }
+    .version-block li.group + li.group { margin-top: 0.35rem; }
+
     /* ── Footer ── */
 
     @media (max-width: 600px) {
@@ -279,9 +295,17 @@ session_start();
             <span class="version-badge">Current</span>
         </div>
         <ul>
-            <li>Terms of Use, Privacy Policy and Accessibility pages</li>
-            <li>Private links for activation invites</li>
-            <li>Easier to read, and easier to use with a keyboard or screen reader</li>
+            <li class="group"><span class="group-title">Across the site</span>
+                <ul>
+                    <li>Terms of Use, Privacy Policy and Accessibility pages</li>
+                    <li>Easier to read, and easier to use with a keyboard or screen reader</li>
+                </ul>
+            </li>
+            <li class="group"><span class="group-title">Activation invites</span>
+                <ul>
+                    <li>Private links for invites</li>
+                </ul>
+            </li>
         </ul>
     </div>
 
@@ -291,14 +315,31 @@ session_start();
             <span class="version-number">November 2026 update</span>
         </div>
         <ul>
-            <li>Keep several GPX tracks per summit and switch between them, or add one from SOTA Maps or another SOTAplanner user</li>
-            <li>Multi-Activate follows loop trails through several summits</li>
-            <li>Radio interference (RFI) map for US summits. Source: <a href="https://github.com/km6am/sota-rf" target="_blank" rel="noopener">Summit RFI by KM6AM</a>, from FCC, NOAA and USGS data</li>
-            <li>Advisory Notices: warn others about a summit</li>
-            <li>Plan Multi-Activate routes from the dashboard map, with breaks and elevation profiles</li>
-            <li>Search box on the dashboard</li>
-            <li>Travel times that know about road closures</li>
-            <li>Change log on every summit page</li>
+            <li class="group"><span class="group-title">Multi-Activate</span>
+                <ul>
+                    <li>Plan routes from the dashboard map, with breaks and elevation profiles</li>
+                    <li>Follows loop trails through several summits</li>
+                </ul>
+            </li>
+            <li class="group"><span class="group-title">GPX tracks</span>
+                <ul>
+                    <li>Keep several tracks per summit and switch between them</li>
+                    <li>Add a track from SOTA Maps or another SOTAplanner user</li>
+                </ul>
+            </li>
+            <li class="group"><span class="group-title">Summit page</span>
+                <ul>
+                    <li>Radio interference (RFI) map for US summits. Source: <a href="https://github.com/km6am/sota-rf" target="_blank" rel="noopener">Summit RFI by KM6AM</a>, from FCC, NOAA and USGS data</li>
+                    <li>Advisory Notices: warn others about a summit</li>
+                    <li>Travel times that know about road closures</li>
+                    <li>Change log for every summit</li>
+                </ul>
+            </li>
+            <li class="group"><span class="group-title">Dashboard</span>
+                <ul>
+                    <li>Search box</li>
+                </ul>
+            </li>
         </ul>
     </div>
 
