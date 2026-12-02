@@ -1037,6 +1037,8 @@ The changelog is **user-facing and feature-focused**. Keep it high-level and rea
 
 **Format per block:** the title (month and year plus "update"), "Current" badge on the latest only, then the bullet list (no tags, no technical jargon). Each bullet says what users can now *do* or *see*, not what changed in code.
 
+**Group by tool (Chris, 2026-12-01, so each month maps onto his YouTube update video):** from November 2026 on, each month's bullets sit under one heading per tool or area (e.g. Multi-Activate, GPX tracks, Summit page, Dashboard, Activation invites, Across the site), markup `<li class="group"><span class="group-title">Multi-Activate</span><ul><li>...</li></ul></li>` (CSS `.group` / `.group-title` in `changelog.php`). Put a new feature under its tool's existing heading, add a heading if the tool has none that month, keep bullets short without repeating the tool name, and order headings with the biggest news first. Blocks before November 2026 stay as plain lists.
+
 **Keep it short (Chris, 2026-11-21: "too wordy", "still too much"):** headline features only, at most about 6 bullets a month, each a few words on one line (e.g. "Search box on the dashboard"). No how-to steps, no examples, no lists of buttons; small tweaks, renames and toggles are left out. No theme sentence under the title. Data credits stay short and inline, e.g. "Source: Summit RFI by KM6AM (link), from FCC, NOAA and USGS data"; full credits belong on the About page's Data Sources and Credits section. The whole changelog was cut to this style on 2026-11-21. List items are plain block text with the dash bullet positioned absolutely (an earlier flex layout split any linked item into columns).
 
 ## Version bumping
