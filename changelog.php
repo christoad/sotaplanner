@@ -288,31 +288,11 @@ session_start();
         </ul>
     </div>
 
-    <!-- December 2026 -->
+    <!-- December 2026 update (work done in November). Each update is named for the month it goes out: work done in December goes in a "January 2027 update" block. -->
     <div class="version-block current">
         <div class="version-header">
             <span class="version-number">December 2026 update</span>
             <span class="version-badge">Current</span>
-        </div>
-        <ul>
-            <li class="group"><span class="group-title">Across the site</span>
-                <ul>
-                    <li>Terms of Use, Privacy Policy and Accessibility pages</li>
-                    <li>Easier to read, and easier to use with a keyboard or screen reader</li>
-                </ul>
-            </li>
-            <li class="group"><span class="group-title">Activation invites</span>
-                <ul>
-                    <li>Private links for invites</li>
-                </ul>
-            </li>
-        </ul>
-    </div>
-
-    <!-- November 2026 -->
-    <div class="version-block">
-        <div class="version-header">
-            <span class="version-number">November 2026 update</span>
         </div>
         <ul>
             <li class="group"><span class="group-title">Multi-Activate</span>
@@ -340,13 +320,24 @@ session_start();
                     <li>Search box</li>
                 </ul>
             </li>
+            <li class="group"><span class="group-title">Activation invites</span>
+                <ul>
+                    <li>Private links for invites</li>
+                </ul>
+            </li>
+            <li class="group"><span class="group-title">Across the site</span>
+                <ul>
+                    <li>Terms of Use, Privacy Policy and Accessibility pages</li>
+                    <li>Easier to read, and easier to use with a keyboard or screen reader</li>
+                </ul>
+            </li>
         </ul>
     </div>
 
-    <!-- October 2026 -->
+    <!-- November 2026 update (work done in October) -->
     <div class="version-block">
         <div class="version-header">
-            <span class="version-number">October 2026 update</span>
+            <span class="version-number">November 2026 update</span>
         </div>
         <ul>
             <li>A public page for every SOTA summit, ready to share</li>
