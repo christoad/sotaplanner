@@ -815,7 +815,7 @@ a:hover { text-decoration: underline; }
 <?php endif; ?>
 <nav class="topbar">
     <a href="index.php" class="topbar-logo">
-        <img src="sota-planner-logo.svg" width="32" height="32" alt="">
+        <img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt="">
         <span>SOTAplanner</span>
     </a>
     <div class="topbar-divider"></div>

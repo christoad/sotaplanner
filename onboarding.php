@@ -639,7 +639,7 @@ window.addEventListener('pageshow', snapTopAndFocus);
 <!-- Top strip with logo -->
 <div class="top-strip">
     <a href="index.php" class="logo-link">
-        <img src="sota-planner-logo.svg" width="28" height="28" alt="">
+        <img src="sota-planner-logo.svg?v=20261208" width="28" height="28" alt="">
         <span>SOTAplanner</span>
     </a>
     <span class="user-note"><?= htmlspecialchars($callsign) ?></span>

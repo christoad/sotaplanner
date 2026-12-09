@@ -1,5 +1,6 @@
 <?php
 require_once 'config.php';
+require_once __DIR__ . '/icons_lib.php';
 session_start();
 
 // Already logged in, go to dashboard (or group picker if no group set)
@@ -372,7 +373,19 @@ try {
 <!-- Hero (left on desktop, top on mobile) -->
 <div class="hero">
     <div class="hero-illustration-wrap">
-        <svg viewBox="0 0 800 520" xmlns="http://www.w3.org/2000/svg" aria-label="Summit, Trail Info, Travel Time, Cell Coverage, Hike Time, and Activation Time all combine into one SOTAplanner estimate">
+        <?php
+        // Eight ideas around the logo (Ink and wash icons, icons_lib.php). Arrows stop well
+        // short of the large logo: a deliberate gap, 184 units from its center for the inner
+        // nodes and 207 for the outer ones, same as the old six-node diagram.
+        $hub = [400, 280];
+        $nodes = [
+            ['summit',  'Summit',          80,  70, 207], ['travel', 'Travel Time',   150, 210, 184],
+            ['hike',    'Hike Time',       150, 350, 184], ['weather', 'Weather',      80, 490, 207],
+            ['trail',   'Trail Info',      720,  70, 207], ['cell',   'Cell Coverage', 650, 210, 184],
+            ['radio',   'Activation time', 650, 350, 184], ['rfi',    'RFI',          720, 490, 207],
+        ];
+        ?>
+        <svg viewBox="0 0 800 560" xmlns="http://www.w3.org/2000/svg" aria-label="Summit, Travel Time, Hike Time, Weather, Trail Info, Cell Coverage, Activation Time and RFI all combine into one SOTAplanner estimate">
           <defs>
             <marker id="arr" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto">
               <path d="M1.5,1.5 L7.5,4.5 L1.5,7.5" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -385,87 +398,25 @@ try {
             </filter>
           </defs>
 
-          <!-- Arrows stop well short of the (large) logo, a deliberate hover gap, not a
-               tangent, same distance the nodes converge to on scroll. Coordinates computed
-               against the hub's 340x340 bounding box plus a 32-unit clearance. -->
           <g>
-          <line x1="111.7" y1="105"  x2="217.7" y2="162"   stroke="rgba(255,255,255,0.16)" stroke-width="1.5" marker-end="url(#arr)"/>
-          <line x1="186"   y1="260"  x2="216"   y2="260"   stroke="rgba(255,255,255,0.16)" stroke-width="1.5" marker-end="url(#arr)"/>
-          <line x1="111.7" y1="415"  x2="217.7" y2="358"   stroke="rgba(255,255,255,0.16)" stroke-width="1.5" marker-end="url(#arr)"/>
-          <line x1="688.3" y1="105"  x2="582.3" y2="162"   stroke="rgba(255,255,255,0.16)" stroke-width="1.5" marker-end="url(#arr)"/>
-          <line x1="614"   y1="260"  x2="584"   y2="260"   stroke="rgba(255,255,255,0.16)" stroke-width="1.5" marker-end="url(#arr)"/>
-          <line x1="688.3" y1="415"  x2="582.3" y2="358"   stroke="rgba(255,255,255,0.16)" stroke-width="1.5" marker-end="url(#arr)"/>
-          </g>
-
-          <!-- Large and in charge, same proportions as the production logo, just scaled up
-               to be the clear focal point of the diagram. -->
-          <g>
-          <image href="sota-planner-logo-font.svg" x="230" y="90" width="340" height="340" filter="url(#toWhite)"/>
+          <?php foreach ($nodes as [$icon, $label, $cx, $cy, $stop]):
+              $dx = $hub[0] - $cx; $dy = $hub[1] - $cy; $len = sqrt($dx * $dx + $dy * $dy);
+              $ux = $dx / $len; $uy = $dy / $len; ?>
+          <line x1="<?= round($cx + 47 * $ux, 1) ?>" y1="<?= round($cy + 47 * $uy, 1) ?>" x2="<?= round($hub[0] - $stop * $ux, 1) ?>" y2="<?= round($hub[1] - $stop * $uy, 1) ?>" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" marker-end="url(#arr)"/>
+          <?php endforeach; ?>
           </g>
 
           <g>
-          <circle cx="80" cy="88" r="30" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-          <g transform="translate(80,88) scale(1.8) translate(-12,-12)" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 20L12 4L21 20H3Z"/>
-            <path d="M9 20L12 13L15 17"/>
-          </g>
-          <text x="80" y="131" text-anchor="middle" font-family="DM Sans,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">Summit</text>
+          <image href="sota-planner-logo-font.svg?v=20261208" x="230" y="110" width="340" height="340" filter="url(#toWhite)"/>
           </g>
 
+          <?php foreach ($nodes as [$icon, $label, $cx, $cy]): ?>
           <g>
-          <circle cx="150" cy="260" r="30" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-          <g transform="translate(150,260) scale(1.8) translate(-12,-12)" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"/>
-            <circle cx="12" cy="10" r="3"/>
+          <circle cx="<?= $cx ?>" cy="<?= $cy ?>" r="40" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
+          <?= site_icon_svg($icon, $cx, $cy, 58) ?>
+          <text x="<?= $cx ?>" y="<?= $cy + 58 ?>" text-anchor="middle" font-family="DM Sans,system-ui,sans-serif" font-size="13" font-weight="600" fill="#ffffff"><?= htmlspecialchars($label) ?></text>
           </g>
-          <text x="150" y="303" text-anchor="middle" font-family="DM Sans,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">Travel Time</text>
-          </g>
-
-          <g>
-          <circle cx="80" cy="432" r="30" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-          <g transform="translate(80,432) scale(1.8) translate(-12,-12)" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="4" r="1.5" fill="#ffffff" stroke="none"/>
-            <line x1="12" y1="5.5" x2="11" y2="13"/>
-            <rect x="8" y="5.5" width="3.5" height="5.5" rx="1"/>
-            <line x1="16" y1="7" x2="18" y2="22"/>
-            <line x1="11" y1="9" x2="16" y2="8"/>
-            <line x1="11" y1="13" x2="8" y2="22"/>
-            <line x1="11" y1="13" x2="14" y2="22"/>
-          </g>
-          <text x="80" y="475" text-anchor="middle" font-family="DM Sans,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">Hike Time</text>
-          </g>
-
-          <g>
-          <circle cx="720" cy="88" r="30" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-          <g transform="translate(720,88) scale(1.8) translate(-12,-12)" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="1,6 1,22 8,18 16,22 23,18 23,2 16,6 8,2"/>
-            <line x1="8" y1="2" x2="8" y2="18"/>
-            <line x1="16" y1="6" x2="16" y2="22"/>
-          </g>
-          <text x="720" y="131" text-anchor="middle" font-family="DM Sans,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">Trail Info</text>
-          </g>
-
-          <g>
-          <circle cx="650" cy="260" r="30" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-          <g transform="translate(650,260) scale(1.8) translate(-12,-12)" fill="#ffffff" stroke="none">
-            <rect x="2" y="16" width="3.5" height="5" rx="0.5"/>
-            <rect x="8" y="12" width="3.5" height="9" rx="0.5"/>
-            <rect x="14" y="7" width="3.5" height="14" rx="0.5"/>
-            <rect x="20" y="2" width="3.5" height="19" rx="0.5"/>
-          </g>
-          <text x="650" y="303" text-anchor="middle" font-family="DM Sans,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">Cell Coverage</text>
-          </g>
-
-          <g>
-          <circle cx="720" cy="432" r="30" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-          <g transform="translate(720,432) scale(1.8) translate(-12,-12)" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="7" y="8" width="8" height="13" rx="2"/>
-            <line x1="12" y1="8" x2="12" y2="3"/>
-            <rect x="9" y="10" width="4" height="3" rx="0.5"/>
-            <circle cx="11" cy="17" r="1.5" fill="#ffffff" stroke="none"/>
-          </g>
-          <text x="720" y="475" text-anchor="middle" font-family="DM Sans,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">Activation time</text>
-          </g>
+          <?php endforeach; ?>
         </svg>
     </div>
     <p class="tagline">Summit research from activators who have already been there. Get to the summit faster with all your research in one place.</p>

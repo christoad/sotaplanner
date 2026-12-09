@@ -243,7 +243,7 @@ $additional_callsigns = $user_profile['additional_callsigns'] ?? '';
 
 <nav class="topbar">
   <a href="index.php" class="topbar-logo">
-    <span class="logo-mark"><img src="sota-planner-logo.svg" width="32" height="32" alt=""></span>
+    <span class="logo-mark"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""></span>
     <span>SOTAplanner</span>
   </a>
   <div class="topbar-divider"></div>

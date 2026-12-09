@@ -1075,7 +1075,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
 
 <nav class="topbar">
   <a href="index.php" class="topbar-logo">
-    <span class="logo-mark"><img src="sota-planner-logo.svg" width="32" height="32" alt=""></span>
+    <span class="logo-mark"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""></span>
     <span>SOTAplanner</span>
   </a>
   <div class="topbar-divider"></div>
@@ -1225,7 +1225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
           <div class="area-results-col">
             <div id="area_results">
               <div id="area_results_placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.75rem; padding:3rem 1.5rem; color:var(--ink-4); text-align:center; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg);">
-                <img src="sota-planner-logo.svg" width="48" height="48" alt="" style="opacity:0.25;">
+                <img src="sota-planner-logo.svg?v=20261208" width="48" height="48" alt="" style="opacity:0.25;">
                 <div style="font-size:0.9rem; font-weight:600; color:var(--ink-3);">Summit List</div>
                 <div style="font-size:0.8rem; color:var(--ink-4);">Search a location to see summits in the area</div>
               </div>
@@ -1777,7 +1777,7 @@ function resetSearchTab() {
 function resetAreaTab() {
     const loc = document.getElementById('area_location');
     loc.value = '';
-    document.getElementById('area_results').innerHTML = '<div id="area_results_placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.75rem; padding:3rem 1.5rem; color:var(--ink-4); text-align:center; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg);"><img src="sota-planner-logo.svg" width="48" height="48" alt="" style="opacity:0.25;"><div style="font-size:0.9rem; font-weight:600; color:var(--ink-3);">Summit List</div><div style="font-size:0.8rem; color:var(--ink-4);">Search a location to see summits in the area</div></div>';
+    document.getElementById('area_results').innerHTML = '<div id="area_results_placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.75rem; padding:3rem 1.5rem; color:var(--ink-4); text-align:center; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg);"><img src="sota-planner-logo.svg?v=20261208" width="48" height="48" alt="" style="opacity:0.25;"><div style="font-size:0.9rem; font-weight:600; color:var(--ink-3);">Summit List</div><div style="font-size:0.8rem; color:var(--ink-4);">Search a location to see summits in the area</div></div>';
     if (areaCircle) { areaCircle.setMap(null); areaCircle = null; }
     areaMarkers.forEach(function(m) { m.setMap(null); });
     areaMarkers = []; summitMarkerMap = {};

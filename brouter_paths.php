@@ -96,7 +96,7 @@ td.num,th.num{text-align:right;font-family:var(--font-mono);white-space:nowrap}
 </head>
 <body>
 <nav class="topbar">
-    <a class="logo" href="index.php"><img src="sota-planner-logo.svg" width="32" height="32" alt=""><span>SOTAplanner</span></a>
+    <a class="logo" href="index.php"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""><span>SOTAplanner</span></a>
     <nav><a href="admin_mode.php?tab=data">Admin Mode</a><a href="trail_discovery.php">Trail Discovery</a><a href="brouter_test.php">Test bench</a></nav>
 </nav>
 <div class="page">

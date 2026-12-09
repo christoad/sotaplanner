@@ -137,7 +137,7 @@ a{color:#1C1B19;}
 </style>
 </head>
 <body>
-<img src="sota-planner-logo.svg" width="56" height="56" alt="SOTAplanner">
+<img src="sota-planner-logo.svg?v=20261208" width="56" height="56" alt="SOTAplanner">
 <h1><?= htmlspecialchars($title) ?></h1>
 <p><?= htmlspecialchars($msg) ?></p>
 <p><a href="index.php">Go to SOTAplanner</a></p>

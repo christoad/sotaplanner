@@ -206,7 +206,7 @@ $google_maps = "https://www.google.com/maps/search/" . urlencode($summit_name . 
 <nav class="topbar">
   <a href="index.php" class="topbar-logo">
     <span style="width:32px;height:32px;flex-shrink:0;display:flex;align-items:center;justify-content:center;">
-      <img src="sota-planner-logo.svg" width="32" height="32" alt="">
+      <img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt="">
     </span>
     <span>SOTAplanner</span>
   </a>

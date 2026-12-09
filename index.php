@@ -1619,7 +1619,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
 <nav class="topbar">
     <a href="index.php" class="topbar-logo">
         <span class="logo-mark">
-            <img src="sota-planner-logo.svg" width="32" height="32" alt="">
+            <img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt="">
         </span>
         <span>SOTAplanner</span>
     </a>

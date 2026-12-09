@@ -316,7 +316,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--bg)} tr.sel td{backg
 </head>
 <body>
 <nav class="topbar">
-    <a class="logo" href="index.php"><img src="sota-planner-logo.svg" width="32" height="32" alt=""><span>SOTAplanner</span></a>
+    <a class="logo" href="index.php"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""><span>SOTAplanner</span></a>
     <nav><a href="admin_mode.php?tab=data">Admin Mode</a><a href="brouter_paths.php">Path Finder</a><a href="brouter_test.php">Test bench</a></nav>
 </nav>
 <div class="page">

@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SOTAplanner icon and logo samples</title>
+<link href="../assets/fonts/fonts.css" rel="stylesheet">
+<style>
+@font-face { font-family: 'Cabin Sketch'; font-weight: 700; src: url(fonts/CabinSketch-Bold.ttf) format('truetype'); }
+@font-face { font-family: 'Architects Daughter'; src: url(fonts/ArchitectsDaughter-Regular.ttf) format('truetype'); }
+:root {
+  --bg: #F7F6F3; --bg-2: #EFEDE8; --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #6B6964;
+  --border: #E5E2DA; --surface: #fff; --red: #b3363d;
+  --hero: linear-gradient(150deg, #1E3A5F 0%, #4A3A2A 60%, #9B6328 100%);
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); background: var(--bg); color: var(--ink); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+.page { max-width: 1380px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; letter-spacing: -0.02em; }
+h2 { font-size: 1.25rem; margin: 3rem 0 0.4rem; letter-spacing: -0.01em; }
+h3 { font-size: 0.95rem; margin-bottom: 0.5rem; }
+p.lead { color: var(--ink-2); max-width: 720px; margin-top: 0.5rem; }
+p.note { color: var(--ink-3); font-size: 0.875rem; max-width: 760px; margin-bottom: 1rem; }
+.letter { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--ink); color: #fff; font-size: 0.8rem; font-weight: 700; margin-right: 0.4rem; vertical-align: 2px; }
+
+/* An icon PNG used as a mask, so CSS sets its color */
+.ic { display: inline-block; width: var(--s, 64px); height: var(--s, 64px); background: currentColor;
+      -webkit-mask: var(--u) center / contain no-repeat; mask: var(--u) center / contain no-repeat; flex-shrink: 0; }
+
+/* Two-tone styles: a line layer and a fill layer, each a mask so CSS sets both colors */
+:root { --fill: #DCD8CE; }
+.tile.dark, .hero { --fill: rgba(255,255,255,0.16); }
+.ic2 { position: relative; display: inline-block; width: var(--s, 64px); height: var(--s, 64px); flex-shrink: 0; }
+.ic2 > .ic { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ic2 > .ic.f { background: var(--fill); }
+.rfi.b .w { --fill: transparent; }
+/* Ink and wash set (draft 2) */
+.set { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1rem; }
+.set .card h3 { display: flex; justify-content: space-between; align-items: baseline; }
+.set .card h3 small { font-weight: 500; color: var(--ink-3); font-size: 0.72rem; }
+.opts { display: flex; flex-direction: column; gap: 0.5rem; }
+.opt { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.4rem; border-radius: 10px; border: 2px solid transparent; }
+.opt:hover { background: var(--bg); }
+.opt.on { border-color: var(--ink); background: var(--bg); }
+.opt:focus-visible { outline: 2px solid #3b6fd8; outline-offset: 2px; }
+.opt .cap, .card .cap { font-size: 0.75rem; color: var(--ink-2); text-align: left; }
+.opt .cap b { font-weight: 600; color: var(--ink); }
+.today { display: flex; align-items: center; gap: 0.5rem; font-size: 0.72rem; color: var(--ink-3); margin-top: 0.5rem; }
+.rfi2 { position: relative; display: inline-block; width: var(--s, 64px); height: var(--s, 64px); flex-shrink: 0; }
+.rfi2 > .ic2 { position: absolute; inset: 0; width: 100%; height: 100%; }
+.holed > .ic {
+  -webkit-mask-image: var(--u), radial-gradient(circle at 77% 77%, #000 0 22.5%, transparent 23%);
+          mask-image: var(--u), radial-gradient(circle at 77% 77%, #000 0 22.5%, transparent 23%);
+  -webkit-mask-size: contain, 100% 100%; mask-size: contain, 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-composite: source-out; mask-composite: subtract; }
+#setHero { margin-top: 1rem; max-width: 640px; }
+.confirmed { background: oklch(95% 0.04 155); border: 1px solid oklch(85% 0.07 155); border-radius: 12px; padding: 1rem 1.1rem 1.1rem; margin-bottom: 1.25rem; }
+.confirmed .head { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: oklch(42% 0.12 155); }
+.confirmed .head svg { flex-shrink: 0; }
+.confirmed p { font-size: 0.85rem; color: var(--ink-2); margin: 0.25rem 0 0.8rem; }
+.final { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0.5rem; }
+.final > div { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.3rem; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
+.final .duo { display: flex; gap: 0.25rem; }
+.final .duo .tile { min-height: 0; padding: 0.35rem; }
+.final span.lbl { font-size: 0.72rem; font-weight: 600; text-align: center; }
+.final span.src { font-size: 0.66rem; color: var(--ink-3); text-align: center; line-height: 1.25; }
+@media (max-width: 900px) { .final { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Style grid */
+.grid { display: grid; grid-template-columns: 140px repeat(5, 1fr); gap: 0; background: var(--surface);
+        border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; }
+.grid > div { border-bottom: 1px solid var(--border); border-left: 1px solid var(--border); padding: 0.6rem; }
+.grid > div:nth-child(6n+1) { border-left: none; }
+.grid .colhead { background: var(--bg-2); font-weight: 700; font-size: 0.9rem; text-align: center; padding: 0.8rem 0.5rem; }
+.grid .colhead small { display: block; font-weight: 500; color: var(--ink-3); font-size: 0.72rem; }
+.grid .rowhead { font-weight: 600; font-size: 0.85rem; display: flex; flex-direction: column; justify-content: center; }
+.grid .rowhead small { font-weight: 400; color: var(--ink-3); font-size: 0.72rem; }
+.cell { display: flex; flex-direction: column; gap: 0.35rem; }
+.pair { display: flex; gap: 0.35rem; }
+.tile { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.6rem; border-radius: 8px; padding: 0.55rem 0.3rem; min-height: 84px; }
+.tile.dark { background: var(--hero); color: #fff; }
+.tile.light { background: var(--bg); color: var(--ink); border: 1px solid var(--border); }
+.cell .cap { font-size: 0.7rem; color: var(--ink-3); text-align: center; }
+.cell .alt { font-size: 0.7rem; color: var(--ink-3); display: flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.missing { font-size: 0.72rem; color: var(--ink-3); text-align: center; padding: 1.4rem 0.3rem; background: repeating-linear-gradient(45deg, var(--bg), var(--bg) 6px, var(--bg-2) 6px, var(--bg-2) 12px); border-radius: 8px; }
+
+/* RFI */
+.rfi-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; }
+.rfi-opts { display: flex; gap: 0.5rem; }
+.rfi-opts > div { flex: 1; text-align: center; }
+.rfi { position: relative; display: inline-block; width: var(--s, 72px); height: var(--s, 72px); }
+.rfi .t { position: absolute; }
+.rfi .w { position: absolute; }
+/* A: triangle beside the tower */
+.rfi.a .t { left: 0; top: 0; width: 78%; height: 100%; --s: auto; }
+.rfi.a .w { right: 0; bottom: 4%; width: 40%; height: 40%; }
+/* B: triangle over the tower's lower right corner, with a knock-out */
+.rfi.b .t { left: 0; top: 0; width: 100%; height: 100%; }
+.rfi.b .t { width: 92%; height: 92%; }
+.rfi.b .ko { position: absolute; right: -4%; bottom: -4%; width: 50%; height: 50%; border-radius: 50%; background: currentColor; }
+.rfi.b .w { right: 5%; bottom: 6%; width: 32%; height: 32%; }
+.tile.dark .rfi.b .w, .hero .rfi.b .w { color: #3a3128; }
+.tile.light .rfi.b .w { color: #fff; }
+
+/* Mini hero */
+.heroes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.hero { background: var(--hero); color: #fff; border-radius: 14px; padding: 1.5rem 1rem 1.2rem; }
+.hero h3 { color: rgba(255,255,255,0.85); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; text-align: center; margin-bottom: 0.8rem; }
+.hero-diagram { display: grid; grid-template-columns: 1fr 1.3fr 1fr; align-items: center; }
+.hero-col { display: flex; flex-direction: column; gap: 0.7rem; align-items: center; }
+.node { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
+.node .ring { width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,0.10); border: 1.5px solid rgba(255,255,255,0.28); display: flex; align-items: center; justify-content: center; }
+.node span { font-size: 0.7rem; font-weight: 600; }
+.hero-logo { display: flex; justify-content: center; }
+.hero-logo img { width: 100%; max-width: 190px; filter: brightness(0) invert(1); }
+.hero p { font-size: 0.8rem; font-weight: 300; opacity: 0.85; text-align: center; margin-top: 0.8rem; }
+
+/* Logos */
+.logos { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.logo-card .shows { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.6rem 0; }
+.logo-card .shows > div { border-radius: 10px; display: flex; align-items: center; justify-content: center; padding: 0.8rem; aspect-ratio: 1 / 1; }
+.logo-card .shows .d { background: var(--hero); color: #fff; }
+.logo-card .shows .l { background: var(--bg); border: 1px solid var(--border); color: var(--ink); }
+.logo-card svg.big { width: 100%; max-width: 220px; height: auto; }
+.topbar-mock { display: flex; align-items: center; gap: 0.6rem; background: #fff; border: 1px solid var(--border); border-radius: 8px; height: 48px; padding: 0 0.8rem; font-weight: 600; font-size: 0.92rem; letter-spacing: -0.01em; }
+.topbar-mock svg { width: 32px; height: 32px; }
+.topbar-mock .fav { margin-left: auto; display: flex; align-items: center; gap: 0.4rem; font-size: 0.7rem; color: var(--ink-3); font-weight: 500; }
+.topbar-mock .fav svg { width: 16px; height: 16px; }
+.logo-card p { font-size: 0.85rem; color: var(--ink-2); }
+.foot { margin-top: 3rem; font-size: 0.78rem; color: var(--ink-3); }
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 110px repeat(5, minmax(150px, 1fr)); overflow-x: auto; }
+  .rfi-row, .heroes, .logos { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Icon and logo samples</h1>
+  <p class="lead">Samples only. Nothing on SOTAplanner has changed. Pick a style for the icons, a layout for the new RFI icon, and whether any logo idea is worth taking further.</p>
+
+  <!-- 0. Chosen style, draft 2 -->
+  <h2>Ink and wash: the set</h2>
+  <div class="confirmed" id="confirmed"></div>
+  <p class="note">Your notes: Ink and wash, a less goofy car, an exclamation point on the RFI tower, today's summit icon, a trail map with a dotted trail to an x, and a handheld that looks like a real HT. Pieces marked "drawn for SOTAplanner" are new drawings made to match the Icons8 line weight and grey wash; the rest are Icons8's own. The confirmed pick in each card is outlined; you can still click the other options to compare them in the login page below.</p>
+  <div class="set" id="set"></div>
+  <div class="hero" id="setHero"></div>
+  <p class="note" style="margin-top:1.5rem">Everything below is the earlier comparison of five styles, kept for reference.</p>
+
+  <!-- 1. Styles -->
+  <h2><span class="letter">1</span>Five hand-drawn styles</h2>
+  <p class="note">Every icon is the real Icons8 drawing. Each one is shown white on the login page colors and dark on the regular page color, at two sizes. Where a style has no drawing for an idea, the closest stand-in it does have is shown and marked. Doodle Line and Ink were checked too, but they are missing too many of these icons. One correction: the Icons8 style called "Hatch" turned out to be bold cut-out shapes, not pencil hatching. It stays here for comparison as Bold cut-out.</p>
+  <p class="note"><strong>New: Ink and wash.</strong> The only style with a real hiker, a real handheld radio and a real radio tower, so nothing in its column is a stand-in. Its drawings have ink lines plus a soft grey wash. On the light page the wash is the site's own warm grey; on the login colors the lines turn white and the wash becomes a faint tint, so it still reads as one color.</p>
+  <div class="grid" id="styleGrid"></div>
+
+  <!-- 2. RFI -->
+  <h2><span class="letter">2</span>The new RFI icon</h2>
+  <p class="note">No style has a ready-made "tower with a warning". Each one is built from that style's own radio tower and warning sign, so they always match. A puts the warning sign beside the tower. B puts it on the tower's corner like a badge.</p>
+  <div class="rfi-row" id="rfiRow"></div>
+
+  <!-- 3. Heroes -->
+  <h2><span class="letter">3</span>The login page with each style</h2>
+  <p class="note">The real login layout and colors with the eight ideas around the logo: the original six plus Weather and RFI (option B).</p>
+  <div class="heroes" id="heroes"></div>
+
+  <!-- 4. Logos -->
+  <h2><span class="letter">4</span>Logo ideas</h2>
+  <p class="note">Drawn for this page only. The real logo files are untouched. Each idea is shown on the login colors, on the page color, and at its real size in the top bar and the browser tab.</p>
+  <div class="logos" id="logos"></div>
+
+  <p class="foot">Icons by Icons8 (icons8.com). Hand-lettering in ideas B and C: Cabin Sketch and Architects Daughter, both under the SIL Open Font License.</p>
+</div>
+
+<!-- Shared SVG filters for the logo ideas -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- Chalk: a slight wobble, then grain eaten out of the stroke -->
+    <filter id="chalk" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" result="wob"/>
+      <feDisplacementMap in="SourceGraphic" in2="wob" scale="2.2" xChannelSelector="R" yChannelSelector="G" result="moved"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="8" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.9" result="grainA"/>
+      <feComposite in="moved" in2="grainA" operator="in"/>
+    </filter>
+    <!-- Pencil: wobble only, lines stay solid -->
+    <filter id="pencil" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="11" result="wob"/>
+      <feDisplacementMap in="SourceGraphic" in2="wob" scale="1.6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+</svg>
+
+<script>
+// Icon picks from the Icons8 search (pack apiCode, file name). "sub" marks a stand-in.
+var STYLES = [
+  { key: 'carbon_copy', name: 'Chalk sketch', sub: 'Icons8 Outline Hand Drawn' },
+  { key: 'hatch',       name: 'Bold cut-out', sub: 'Icons8 Hatch' },
+  { key: 'quill',       name: 'Quill pen', sub: 'Icons8 Quill' },
+  { key: 'comic',       name: 'Comic sketch', sub: 'Icons8 Comic' },
+  { key: 'claude-hand-drawn', name: 'Ink and wash', sub: 'Icons8 Claude Hand Drawn', twoTone: true }
+];
+var TWO_TONE = { 'claude-hand-drawn': true };
+var CONCEPTS = [
+  { key: 'summit', label: 'Summit', note: 'mountain',
+    pick: { carbon_copy: ['summit-alps', 'summit-hill'], hatch: ['summit-alps', 'summit-hill'], quill: ['summit-hills', 'summit-hill'], comic: ['summit-mountain', 'summit-alps'], 'claude-hand-drawn': ['summit-mountain', 'summit-alps'] } },
+  { key: 'trail', label: 'Trail Info', note: 'folded map',
+    pick: { carbon_copy: ['map'], hatch: ['map'], quill: ['map'], comic: ['map'], 'claude-hand-drawn': ['map'] } },
+  { key: 'travel', label: 'Travel Time', note: 'car, or map pin',
+    pick: { carbon_copy: ['car', 'pin'], hatch: ['car', 'pin'], quill: ['car', 'pin'], comic: ['car', 'pin'], 'claude-hand-drawn': ['car', 'pin'] } },
+  { key: 'cell', label: 'Cell Coverage', note: 'signal bars',
+    pick: { carbon_copy: ['signal'], hatch: ['signal'], quill: ['signal'], comic: ['signal'], 'claude-hand-drawn': ['signal'] } },
+  { key: 'hike', label: 'Hike Time', note: 'hiker',
+    pick: { carbon_copy: ['hike-boots', 'hike-backpack'], hatch: ['hike'], quill: ['hike'], comic: ['hike'], 'claude-hand-drawn': ['hike'] },
+    sub: { carbon_copy: 'No hiker in this style: boots (or backpack)' } },
+  { key: 'radio', label: 'Activation time', note: 'handheld radio',
+    pick: { carbon_copy: ['microphone', 'radio'], hatch: ['radio'], quill: ['radio'], comic: ['radio'], 'claude-hand-drawn': ['radio'] },
+    sub: { carbon_copy: 'No handheld radio in this style: microphone (or radio)' } },
+  { key: 'weather', label: 'Weather', note: 'cloud, lightning, rain',
+    pick: { carbon_copy: ['storm'], hatch: ['storm'], quill: ['storm'], comic: ['storm'], 'claude-hand-drawn': ['storm'] } },
+  { key: 'tower', label: 'Radio tower', note: 'for the RFI icon',
+    pick: { carbon_copy: ['tower'], hatch: ['tower'], quill: ['tower-waves', 'tower-sat'], comic: ['tower'], 'claude-hand-drawn': ['tower'] },
+    sub: { quill: 'No radio tower in this style: radio waves (or satellite dish)' } }
+];
+function u(style, file) { return 'icons/' + style + '/' + file + (file.indexOf('x-') === 0 ? '.svg' : '.png'); }
+// One drawing; cls places it (RFI parts). Two-tone styles stack a fill layer under the lines.
+function layer(style, file, cls, sz) {
+  var st = sz ? '--s:' + sz + 'px;' : '';
+  if (!TWO_TONE[style]) return '<span class="ic' + cls + '" style="' + st + '--u:url(' + u(style, file) + ')"></span>';
+  return '<span class="ic2' + cls + '" style="' + st + '">' +
+    '<span class="ic f" style="--u:url(' + u(style, file + '-fill') + ')"></span>' +
+    '<span class="ic l" style="--u:url(' + u(style, file + '-line') + ')"></span></span>';
+}
+function ic(style, file, size) { return layer(style, file, '', size); }
+function rfi(style, layout, size) {
+  var tower = style === 'quill' ? 'tower-waves' : 'tower';
+  return '<span class="rfi ' + layout + '" style="--s:' + size + 'px">' +
+    layer(style, tower, ' t') +
+    (layout === 'b' ? '<span class="ko"></span>' : '') +
+    layer(style, 'warn', ' w') + '</span>';
+}
+
+// 1. Grid
+var g = '<div class="colhead"></div>';
+STYLES.forEach(function (s) { g += '<div class="colhead">' + s.name + '<small>' + s.sub + '</small></div>'; });
+CONCEPTS.forEach(function (c) {
+  g += '<div class="rowhead">' + c.label + '<small>' + c.note + '</small></div>';
+  STYLES.forEach(function (s) {
+    var p = c.pick[s.key];
+    var main = p[0];
+    var h = '<div class="cell"><div class="pair">' +
+      '<div class="tile dark">' + ic(s.key, main, 56) + ic(s.key, main, 28) + '</div>' +
+      '<div class="tile light">' + ic(s.key, main, 56) + ic(s.key, main, 28) + '</div></div>';
+    if (c.sub && c.sub[s.key]) h += '<div class="cap">' + c.sub[s.key] + '</div>';
+    if (p[1]) h += '<div class="alt">or ' + ic(s.key, p[1], 26) + '</div>';
+    g += h + '</div>';
+  });
+});
+document.getElementById('styleGrid').innerHTML = g;
+
+// 2. RFI
+var r = '';
+STYLES.forEach(function (s) {
+  r += '<div class="card"><h3>' + s.name + '</h3><div class="rfi-opts">' +
+    ['a', 'b'].map(function (l) {
+      return '<div><div class="pair"><div class="tile dark">' + rfi(s.key, l, 60) + '</div>' +
+             '<div class="tile light">' + rfi(s.key, l, 60) + '</div></div>' +
+             '<div class="cap" style="font-size:.75rem;color:var(--ink-3);margin-top:.3rem">' + l.toUpperCase() + (l === 'a' ? ': beside' : ': on the corner') + '</div></div>';
+    }).join('') + '</div></div>';
+});
+document.getElementById('rfiRow').innerHTML = r;
+
+// 3. Heroes
+function node(s, cKey, label) {
+  if (cKey === 'rfi') return '<div class="node"><div class="ring">' + rfi(s, 'b', 38).replace('class="rfi b"', 'class="rfi b hero-rfi"') + '</div><span>' + label + '</span></div>';
+  var c = CONCEPTS.filter(function (x) { return x.key === cKey; })[0];
+  return '<div class="node"><div class="ring">' + ic(s, c.pick[s][0], 38) + '</div><span>' + label + '</span></div>';
+}
+var hz = '';
+STYLES.forEach(function (st) {
+  var s = st.key;
+  hz += '<div class="hero"><h3>' + st.name + '</h3><div class="hero-diagram">' +
+    '<div class="hero-col">' + node(s, 'summit', 'Summit') + node(s, 'travel', 'Travel Time') + node(s, 'hike', 'Hike Time') + node(s, 'weather', 'Weather') + '</div>' +
+    '<div class="hero-logo"><img src="../sota-planner-logo-font.svg" alt=""></div>' +
+    '<div class="hero-col">' + node(s, 'trail', 'Trail Info') + node(s, 'cell', 'Cell Coverage') + node(s, 'radio', 'Activation time') + node(s, 'rfi', 'RFI') + '</div>' +
+    '</div><p>Summit research from activators who have already been there.</p></div>';
+});
+document.getElementById('heroes').innerHTML = hz;
+// the knock-out circle inside a hero ring blends with the ring
+var css = document.createElement('style');
+css.textContent = '';
+document.head.appendChild(css);
+
+// 4. Logos (inline SVG, drawn here; currentColor = white on dark, ink on light)
+var RED = '#b3363d'; var HP = 0;
+var LOGOS = [
+  { id: 'A', title: 'Same logo, chalk texture',
+    text: 'The exact shapes of today\'s logo, drawn as if in chalk. The safest change: everything people already know stays.',
+    mark: function () {
+      return '<g filter="url(#chalk)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="100" cy="100" r="50" stroke-width="2.8"/>' +
+        '<path d="M71,124.5l17-30,7,8,12-20,22,42" stroke-width="4"/>' +
+        '<path d="M63,120.5c11.33-4,23.67-5,37-3,13.33-3.33,25.67-3.67,37-1" stroke-width="1" opacity=".35"/></g>' +
+        '<g filter="url(#chalk)"><circle cx="107" cy="80.5" r="4.2" fill="' + RED + '"/>' +
+        '<circle cx="107" cy="80.5" r="9.5" fill="none" stroke="' + RED + '" stroke-width="1.6" opacity=".6"/>' +
+        '<circle cx="107" cy="80.5" r="15.5" fill="none" stroke="' + RED + '" stroke-width="1.1" opacity=".35"/></g>';
+    },
+    word: '<text x="100" y="172" text-anchor="middle" filter="url(#chalk)" fill="currentColor" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="20" letter-spacing="1.2">SOTA PLANNER</text>' },
+  { id: 'B', title: 'Sketched redraw',
+    text: 'Same idea (summit, signal, circle) redrawn by hand: a circle that does not quite close, a peak traced twice, signal rings as quick arcs, hand-lettered name.',
+    mark: function () {
+      return '<g filter="url(#pencil)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M146,92 C150,120 128,149 99,150 C69,151 49,128 50,99 C51,70 74,49 102,50 C124,51 140,64 147,86" stroke-width="2.4"/>' +
+        '<path d="M144,97 C147,124 124,147 97,147" stroke-width="1" opacity=".5"/>' +
+        '<path d="M70,125 L88,93 L95,102 L107,81 L130,125" stroke-width="3.2"/>' +
+        '<path d="M72,126 L88.5,96 L96,104 L107.5,84 L128,126" stroke-width="1.1" opacity=".55"/>' +
+        '<path d="M62,127 C78,122 92,121 104,123 C116,121 128,121 139,124" stroke-width="1.2" opacity=".45"/></g>' +
+        '<g filter="url(#pencil)" fill="none" stroke-linecap="round"><circle cx="107" cy="80.5" r="4" fill="' + RED + '" stroke="none"/>' +
+        '<path d="M98,74 A11,11 0 0 1 116,74" stroke="' + RED + '" stroke-width="1.8"/>' +
+        '<path d="M93,68 A18,18 0 0 1 121,68" stroke="' + RED + '" stroke-width="1.4" opacity=".7"/></g>';
+    },
+    word: '<text x="100" y="176" text-anchor="middle" fill="currentColor" font-family="Cabin Sketch" font-weight="700" font-size="25" letter-spacing=".5">SOTA Planner</text>' },
+  { id: 'C', title: 'Pencil-shaded peak',
+    text: 'The peak is shaded with pencil hatching like a field-notebook sketch, so it sits well next to the sketch icons. Signal rings as sketched arcs.',
+    mark: function () {
+      var pid = 'hp' + (++HP);
+      return '<defs><pattern id="' + pid + '" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><line x1="0" y1="0" x2="0" y2="5" stroke="currentColor" stroke-width="1.2"/></pattern></defs>' +
+        '<g filter="url(#pencil)"><path d="M70,125 L88,93 L95,102 L107,81 L130,125 Z" fill="url(#' + pid + ')" stroke="none" opacity=".8"/></g>' +
+        '<g filter="url(#pencil)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="100" cy="100" r="50" stroke-width="2"/>' +
+        '<path d="M70,125 L88,93 L95,102 L107,81 L130,125" stroke-width="2.8"/>' +
+        '<path d="M60,125.5 L140,125.5" stroke-width="1.6"/></g>' +
+        '<g filter="url(#pencil)" fill="none" stroke-linecap="round"><circle cx="107" cy="80.5" r="3.8" fill="' + RED + '" stroke="none"/>' +
+        '<path d="M99,72 A11,11 0 0 1 115,72" stroke="' + RED + '" stroke-width="1.6"/>' +
+        '<path d="M94,66 A18,18 0 0 1 120,66" stroke="' + RED + '" stroke-width="1.3" opacity=".7"/></g>';
+    },
+    word: '<text x="100" y="175" text-anchor="middle" fill="currentColor" font-family="Architects Daughter" font-size="21" letter-spacing="1.5">SOTA PLANNER</text>' },
+  { id: 'D', title: 'Simple mark, no circle (chosen 2026-12-08)',
+    text: 'Chosen. The signal rings are full circles, as in the original logo. Just the peak and the signal, drawn bolder and a little rough. Reads best at tiny sizes (browser tab, phone home screen). Name in the site\'s own font.',
+    mark: function () {
+      return '<g filter="url(#pencil)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M52,132 L82,80 L94,95 L112,63 L150,132" stroke-width="7"/></g>' +
+        '<g filter="url(#pencil)" fill="none" stroke="' + RED + '"><circle cx="112" cy="52" r="6.5" fill="' + RED + '" stroke="none"/>' +
+        '<circle cx="112" cy="52" r="15" stroke-width="3" opacity=".6"/>' +
+        '<circle cx="112" cy="52" r="25" stroke-width="2.2" opacity=".35"/></g>';
+    },
+    small: '38 8 128 128',
+    word: '<text x="100" y="172" text-anchor="middle" fill="currentColor" font-family="DM Sans, sans-serif" font-weight="700" font-size="22" letter-spacing="-.3">SOTAplanner</text>' }
+];
+var lg = '';
+// Reference: today's logo
+lg += '<div class="card logo-card"><h3>Today\'s logo (for comparison)</h3><div class="shows">' +
+  '<div class="d"><img src="../sota-planner-logo-font.svg" alt="" style="width:100%;max-width:220px;filter:brightness(0) invert(1)"></div>' +
+  '<div class="l"><img src="../sota-planner-logo-font.svg" alt="" style="width:100%;max-width:220px"></div></div>' +
+  '<div class="topbar-mock"><img src="../sota-planner-logo.svg" width="32" height="32" alt="">SOTAplanner<span class="fav"><img src="../sota-planner-logo.svg" width="16" height="16" alt=""> browser tab</span></div></div>';
+LOGOS.forEach(function (L) {
+  var full = '<svg class="big" viewBox="0 0 200 200">' + L.mark() + L.word + '</svg>';
+  var small = '<svg viewBox="' + (L.small || '40 22 120 120') + '">' + L.mark() + '</svg>';
+  lg += '<div class="card logo-card"><h3><span class="letter">' + L.id + '</span>' + L.title + '</h3>' +
+    '<div class="shows"><div class="d">' + full + '</div><div class="l">' + full + '</div></div>' +
+    '<div class="topbar-mock">' + small + 'SOTAplanner<span class="fav">' + small + ' browser tab</span></div>' +
+    '<p style="margin-top:.6rem">' + L.text + '</p></div>';
+});
+document.getElementById('logos').innerHTML = lg;
+
+// 0. Ink and wash set, draft 2
+var INK = 'claude-hand-drawn';
+function inkIc(file) { return function (sz) { return layer(INK, file, '', sz); }; }
+function rfiBadge(sz) {
+  return '<span class="rfi2" style="--s:' + sz + 'px">' + layer(INK, 'tower', ' holed') + layer(INK, 'x-badge', '') + '</span>';
+}
+var TODAY_SUMMIT = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20L12 4L21 20H3Z"/><path d="M9 20L12 13L15 17"/></svg>';
+var SET = [
+  { key: 'summit', label: 'Summit', today: TODAY_SUMMIT, opts: [
+    { name: "Today's summit, redrawn", by: 'Drawn for SOTAplanner', f: inkIc('x-summit') },
+    { name: 'Same, with a snow cap', by: 'Drawn for SOTAplanner', f: inkIc('x-summit-snow') },
+    { name: 'Icons8 mountain', by: 'Icons8', f: inkIc('summit-mountain') } ] },
+  { key: 'travel', label: 'Travel Time', opts: [
+    { name: 'Wagon with a roof rack', by: 'Drawn for SOTAplanner', f: inkIc('x-wagon') },
+    { name: 'Pickup, side view', by: 'Icons8', f: inkIc('pickup') },
+    { name: 'Road sign', by: 'Icons8', f: inkIc('route') },
+    { name: 'The car from before', by: 'Icons8', f: inkIc('car') } ] },
+  { key: 'rfi', label: 'RFI', opts: [
+    { name: 'Exclamation point on the tower', by: 'Drawn for SOTAplanner', f: inkIc('x-tower-alert') },
+    { name: 'Exclamation badge on the corner', by: 'Icons8 tower, drawn badge', f: rfiBadge } ] },
+  { key: 'trail', label: 'Trail Info', opts: [
+    { name: 'Map with a dotted trail and an x', by: 'Drawn for SOTAplanner', f: inkIc('x-map') },
+    { name: 'Plain folded map', by: 'Icons8', f: inkIc('map') } ] },
+  { key: 'cell', label: 'Cell Coverage', opts: [ { name: 'Signal bars', by: 'Icons8', f: inkIc('signal') } ] },
+  { key: 'hike', label: 'Hike Time', opts: [ { name: 'Hiker', by: 'Icons8', f: inkIc('hike') } ] },
+  { key: 'radio', label: 'Activation time', opts: [
+    { name: 'Handheld radio, modeled on an FT5D', by: 'Drawn for SOTAplanner', f: inkIc('x-radio') },
+    { name: 'Cartoon walkie-talkie', by: 'Icons8', f: inkIc('radio') } ] },
+  { key: 'weather', label: 'Weather', opts: [ { name: 'Storm cloud', by: 'Icons8', f: inkIc('storm') } ] }
+];
+// Confirmed by Chris, 2026-12-08
+var CONFIRMED = { summit: 0, travel: 0, rfi: 1, trail: 0, cell: 0, hike: 0, radio: 0, weather: 0 };
+var PICK = {};
+SET.forEach(function (it) { PICK[it.key] = CONFIRMED[it.key]; });
+(function () {
+  var order = [['summit', 'Summit'], ['travel', 'Travel Time'], ['hike', 'Hike Time'], ['weather', 'Weather'],
+               ['trail', 'Trail Info'], ['cell', 'Cell Coverage'], ['radio', 'Activation time'], ['rfi', 'RFI']];
+  var h = '<div class="head"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="8.5"/><path d="M6 10.3l2.6 2.6L14 7.4"/></svg>Confirmed set, December 8, 2026</div>' +
+    '<p>Chris picked these eight. Five are drawn for SOTAplanner to match the Icons8 Ink and wash style; three are Icons8\'s own. Next step: put them on the real pages, starting with the login page.</p><div class="final">';
+  order.forEach(function (o) {
+    var it = SET.filter(function (x) { return x.key === o[0]; })[0], op = it.opts[CONFIRMED[o[0]]];
+    h += '<div><div class="duo"><div class="tile dark">' + op.f(40) + '</div><div class="tile light">' + op.f(40) + '</div></div>' +
+         '<span class="lbl">' + o[1] + '</span><span class="src">' + op.name + '</span></div>';
+  });
+  document.getElementById('confirmed').innerHTML = h + '</div>';
+})();
+function tiles(f) {
+  return '<div class="pair"><div class="tile dark">' + f(56) + f(28) + '</div><div class="tile light">' + f(56) + f(28) + '</div></div>';
+}
+function drawSet() {
+  var h = '';
+  SET.forEach(function (it) {
+    var many = it.opts.length > 1;
+    h += '<div class="card"><h3>' + it.label + (many ? '<small>' + it.opts.length + ' options</small>' : '') + '</h3><div class="opts">';
+    it.opts.forEach(function (o, i) {
+      var cap = '<div class="cap"><b>' + o.name + '</b> · ' + o.by + (many && CONFIRMED[it.key] === i ? ' · <b style="color:oklch(42% 0.12 155)">Confirmed</b>' : '') + '</div>';
+      h += many
+        ? '<button type="button" class="opt' + (PICK[it.key] === i ? ' on' : '') + '" data-k="' + it.key + '" data-i="' + i + '" aria-pressed="' + (PICK[it.key] === i) + '">' + tiles(o.f) + cap + '</button>'
+        : '<div>' + tiles(o.f) + cap + '</div>';
+    });
+    h += '</div>';
+    if (it.today) h += '<div class="today">' + it.today + "Today's icon on the login page, for comparison</div>";
+    h += '</div>';
+  });
+  document.getElementById('set').innerHTML = h;
+  function n(k, label) {
+    var it = SET.filter(function (x) { return x.key === k; })[0];
+    return '<div class="node"><div class="ring">' + it.opts[PICK[k]].f(38) + '</div><span>' + label + '</span></div>';
+  }
+  document.getElementById('setHero').innerHTML = '<h3>' + (Object.keys(CONFIRMED).every(function (k) { return PICK[k] === CONFIRMED[k]; }) ? 'Login page with the confirmed set' : 'Login page with the options you clicked') + '</h3><div class="hero-diagram">' +
+    '<div class="hero-col">' + n('summit', 'Summit') + n('travel', 'Travel Time') + n('hike', 'Hike Time') + n('weather', 'Weather') + '</div>' +
+    '<div class="hero-logo"><img src="../sota-planner-logo-font.svg" alt=""></div>' +
+    '<div class="hero-col">' + n('trail', 'Trail Info') + n('cell', 'Cell Coverage') + n('radio', 'Activation time') + n('rfi', 'RFI') + '</div>' +
+    '</div><p>Summit research from activators who have already been there.</p>';
+}
+document.getElementById('set').addEventListener('click', function (e) {
+  var b = e.target.closest('.opt'); if (!b) return;
+  PICK[b.dataset.k] = +b.dataset.i; drawSet();
+  var again = document.querySelector('.opt[data-k="' + b.dataset.k + '"][data-i="' + b.dataset.i + '"]'); if (again) again.focus();
+});
+drawSet();
+</script>
+</body>
+</html>

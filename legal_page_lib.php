@@ -13,7 +13,7 @@ function legal_page_start($title, $updated, $intro = '') {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= htmlspecialchars($title) ?> | SOTAplanner</title>
-<link rel="icon" href="sota-planner-logo.svg" type="image/svg+xml">
+<link rel="icon" href="sota-planner-logo.svg?v=20261208" type="image/svg+xml">
 <link href="assets/fonts/fonts.css" rel="stylesheet">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -79,7 +79,7 @@ body { font-family: var(--font-sans); background: var(--bg); color: var(--ink); 
 <body>
 <nav class="topbar" aria-label="Main">
   <a href="<?= $signed_in ? 'index.php' : 'login.php' ?>" class="topbar-logo">
-    <span class="logo-mark"><img src="sota-planner-logo.svg" width="32" height="32" alt=""></span>
+    <span class="logo-mark"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""></span>
     <span>SOTAplanner</span>
   </a>
   <div class="topbar-divider"></div>

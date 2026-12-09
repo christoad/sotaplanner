@@ -30,7 +30,7 @@ if (!$summit) {
     <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>body{font-family:'DM Sans',system-ui,sans-serif;background:#F7F6F3;color:#1C1B19;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:1rem}
     a{color:oklch(52% 0.13 50)}</style></head><body><div>
-    <img src="sota-planner-logo.svg" width="64" height="64" alt="">
+    <img src="sota-planner-logo.svg?v=20261208" width="64" height="64" alt="">
     <h1 style="font-size:1.3rem;margin:1rem 0 .5rem">We could not find that summit</h1>
     <p style="color:#4A4844">Check the SOTA reference in the link, for example w6-ct-012.</p>
     <p style="margin-top:1rem"><a href="login.php">Go to SOTAplanner</a></p></div></body></html><?php
@@ -175,7 +175,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
   <meta property="og:description" content="<?= htmlspecialchars($og_desc) ?>">
   <meta property="og:type" content="website">
   <meta property="og:url" content="<?= htmlspecialchars($share_url) ?>">
-  <link rel="icon" href="sota-planner-logo.svg" type="image/svg+xml">
+  <link rel="icon" href="sota-planner-logo.svg?v=20261208" type="image/svg+xml">
   <link href="assets/fonts/fonts.css" rel="stylesheet">
   <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
   <script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
@@ -325,7 +325,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
 <nav class="topbar">
   <a href="login.php" class="topbar-logo">
-    <img src="sota-planner-logo.svg" width="32" height="32" alt="">
+    <img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt="">
     <span>SOTAplanner</span>
   </a>
   <div class="topbar-right">

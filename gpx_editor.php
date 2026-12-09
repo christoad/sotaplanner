@@ -42,7 +42,7 @@ $v = fn($f) => @filemtime(__DIR__ . '/' . $f);
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Edit track · <?= htmlspecialchars(($summit['sota_ref'] ? $summit['sota_ref'] . ' ' : '') . $summit['name']) ?> · SOTAplanner</title>
-<link rel="icon" href="sota-planner-logo.svg">
+<link rel="icon" href="sota-planner-logo.svg?v=20261208">
 <link href="assets/fonts/fonts.css" rel="stylesheet">
 <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css">
 <script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
@@ -287,7 +287,7 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
 <body>
 <div class="ge-app">
   <header class="topbar">
-    <a href="index.php" class="topbar-logo" id="topLogo"><img src="sota-planner-logo.svg" width="28" height="28" alt=""><span>SOTAplanner</span></a>
+    <a href="index.php" class="topbar-logo" id="topLogo"><img src="sota-planner-logo.svg?v=20261208" width="28" height="28" alt=""><span>SOTAplanner</span></a>
     <div class="topbar-divider"></div>
     <div class="ge-title">
       <?php if ($summit['sota_ref']): ?><span class="ref"><?= htmlspecialchars($summit['sota_ref']) ?></span><?php endif; ?>
