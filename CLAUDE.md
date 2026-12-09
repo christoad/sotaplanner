@@ -24,7 +24,7 @@ The one place to see what's planned. Keep it short: one line per item, details l
 
 - Return trip and alternate destination pulldown on the summit page. Notes: `research/public-summit-pages.md`.
 - Visual polish, in order: dashboard hover effects, Community Growth chart animation, scroll reveals on About and Changelog, login hero gradient. Notes: "Visual sophistication backlog".
-- Icon and graphics redesign. Scope to agree with Chris first. Notes: "Queued projects (added 2026-11-16)".
+- More hand-drawn icons in the remaining big spots (empty states, the RFI badge, maybe the forecast) with `site_icon()`. Notes: "Hand-drawn icons and logo (shipped 2026-12-08)".
 - Map of GPX library coverage. Notes: memory `project_gpx_coverage_map`.
 - Multi-Activate elevation profile distance axis reads shorter than the tile distances (added 2026-11-26). Cause: `multi_elev_series()` in `multi_elev_lib.php` measures distance on already simplified points (`multi_leg_read_gpx()` drops points under 20 m apart; direct legs and the loop finish use `route` thinned to 250 points by `bp_thin()`), so switchbacks get cut. Fix: measure on the full points, simplify only for drawing (or scale each segment to its tile distance). Chart only, small branch.
 - RFI layer follow-ups (the layer shipped 2026-11-20; public `/s/` page shipped 2026-11-21): Multi-Activate PDF, click-for-value popup on the heat map. Alaska and Hawaii need KM6AM's grid to cover them first. Notes: "RFI layer on the summit map".
@@ -36,6 +36,8 @@ The one place to see what's planned. Keep it short: one line per item, details l
 - Email "invited, not signed in" users (needs a way to get their email first). Notes: "email invited, not signed in users".
 
 ## Pending Work: Ask Chris at Session Start
+
+**Hand-drawn icons and logo (shipped to production 2026-12-08, commit `17cc6d9`, silently, not in the changelog per Chris):** the login page diagram shows eight "Ink and wash" icons (Summit, Travel Time, Hike Time, Weather, Trail Info, Cell Coverage, Activation time, RFI; circles r40, icons 58 units, after Chris asked for bigger) and the site has a new logo (idea D: bold rough peak, red dot with two FULL rings centered on it, never upward arcs, which look like a wifi logo). Icon set (lock: `icons8.json`): Icons8 pack `claude-hand-drawn` for hiker, signal bars and storm; our own drawings to match for summit (today's login summit redrawn), wagon with roof rack, tri-fold map with a wavy dotted trail and an x, handheld modeled on a Yaesu FT5D, and a round "!" badge on the Icons8 radio tower for RFI. Files: `assets/icons/ink/NAME-line.png` and `NAME-fill.png` (white with alpha, 200 px), drawn by `icons_lib.php` (`site_icon_svg()` inside inline SVG on dark backgrounds, `site_icon()` plus `site_icon_css()` in HTML). Rebuild with `bash research/icons/build_ink_icons.sh` (drawings in `research/icons/make_custom_icons.py`, rasterized with `rsvg-convert` so Safari matches Chrome; any SVG filter needs `filterUnits="userSpaceOnUse"` or straight lines vanish, and 1-octave wobble, since 2 octaves tore specks off lines). Logo files from `research/icons/build_logo.py` (venv with fonttools, brotli, uharfbuzz; the name is outlined DM Sans 600). Every logo address carries `?v=20261208`: Safari kept the cached old logo through a hard refresh, so change that tag in all 28 references whenever the logo changes. The YouTube template `promo/youtube-source/card.html` uses the new mark (white lines, red dot). The review page with every option Chris saw is archived at `research/icons/samples/` (not deployed). Live copies of the replaced files: `/home/chrisr069/sota_ship_backups/20261208-icon-refresh/before.tgz`. Never link img.icons8.com from site pages.
 
 **SOTA SSO outage notice (added 2026-11-28, shipped to production and merged to `main` 2026-11-29; SSO came back at 20:40 Pacific on 2026-11-28; not in the changelog):** `login.php` shows an amber "SOTA login is down" box in the sign-in card whenever the file `/home/chrisr069/sota_sso_outage.txt` exists on the server (outside every deploy, so production and staging both see it). Turn it on with `ssh dreamhost-sota 'touch /home/chrisr069/sota_sso_outage.txt'`, off with `rm`; text inside the file replaces the default message. Check SSO with `curl -s -o /dev/null -w '%{http_code}' https://sso.sota.org.uk/auth/realms/SOTA/.well-known/openid-configuration` (200 = up; it gave 503 during the 2026-11-28 outage). No code change or deploy is needed to switch it.
 
@@ -758,7 +760,7 @@ Every logged-in page has a sticky 56px topbar. Use this HTML/CSS pattern exactly
 <nav class="topbar">
     <a href="index.php" class="topbar-logo">
         <span class="logo-mark">
-            <img src="sota-planner-logo.svg" width="32" height="32" alt="">
+            <img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt="">
         </span>
         <span>SOTAplanner</span>
     </a>
@@ -980,8 +982,10 @@ Status badge (rounded pill, white text):
 
 ## Logo
 
-- **`sota-planner-logo.svg`** — the mountain/peak mark, used at 32×32 in topbars and at larger sizes elsewhere
-- **`sota-planner-logo-font.svg`** — the full logotype with "SOTA Planner" text, used at 280×280 on the login hero
+- **`sota-planner-logo.svg`**: the peak mark with the red signal dot and rings (new logo since 2026-12-08), used at 32×32 in topbars, the browser tab and larger sizes elsewhere. Always link it with `?v=20261208` (change the tag when the file changes).
+- **`sota-planner-logo-font.svg`**: the mark with "SOTAplanner" in DM Sans (outlined) underneath, used on the login hero
+- **Promo graphics (YouTube, social) must show the real site logo**, not just artwork inspired by it (Chris, 2026-12-03). On dark backgrounds draw the black lines in white and keep the red signal dot.
+- **Monthly YouTube graphic** (Chris, 2026-12-03): each update video's graphic names its update ("December 2026 Update") so thumbnails can be told apart. Make the next one with `bash promo/youtube-source/make.sh "January 2027"`, which writes a 4K PNG and a thumbnail JPG into `promo/`.
 
 ---
 
