@@ -95,26 +95,141 @@ function ge_history_note_current($db, $summit_id, $group_id) {
     $cur->execute([(int)$summit_id, (int)$group_id]);
     $c = $cur->fetch(PDO::FETCH_ASSOC);
     if (!$c) return $h;
+    $state = ge_track_state_capture($db, $summit_id, $group_id);
+    $idx = null;
     foreach ($h['versions'] as $i => $v) {
-        if (($v['file_path'] ?? '') === $c['file_path']) { $h['current'] = $i; ge_history_save($summit_id, $group_id, $h); return $h; }
+        if (($v['file_path'] ?? '') === $c['file_path']) { $idx = $i; break; }
     }
-    $kind = ge_track_kind($c['filename'], !empty($c['from_global_library']));
-    $labels = ['community' => 'Community track from SOTA Maps', 'sotamaps' => 'Route from SOTA Maps',
-               'edited' => 'Edited track', 'upload' => 'Uploaded track'];
-    $h['versions'][] = [
-        'label'      => $h['versions'] ? $labels[$kind] : ($kind === 'community' ? 'Original (community track from SOTA Maps)' : 'Original track'),
-        'kind'       => $kind,
-        'file_path'  => $c['file_path'],
-        'filename'   => $c['filename'],
-        'from_global'=> !empty($c['from_global_library']),
-        'saved_at'   => $c['uploaded_date'] ?: '',
-        'saved_by'   => (string)($c['uploaded_by'] ?? ''),
-        'points'     => (int)$c['num_points'],
-        'km'         => round((float)$c['total_distance'], 2),
-    ];
-    $h['current'] = count($h['versions']) - 1;
+    if ($idx === null) {
+        $kind = ge_track_kind($c['filename'], !empty($c['from_global_library']));
+        $labels = ['community' => 'Community track from SOTA Maps', 'sotamaps' => 'Route from SOTA Maps',
+                   'edited' => 'Edited track', 'upload' => 'Uploaded track'];
+        $h['versions'][] = [
+            'label'      => $h['versions'] ? $labels[$kind] : ($kind === 'community' ? 'Original (community track from SOTA Maps)' : 'Original track'),
+            'kind'       => $kind,
+            'file_path'  => $c['file_path'],
+            'filename'   => $c['filename'],
+            'from_global'=> !empty($c['from_global_library']),
+            'saved_at'   => $c['uploaded_date'] ?: '',
+            'saved_by'   => (string)($c['uploaded_by'] ?? ''),
+            'points'     => (int)$c['num_points'],
+            'km'         => round((float)$c['total_distance'], 2),
+        ];
+        $idx = count($h['versions']) - 1;
+    }
+    if ($state) $h['versions'][$idx]['state'] = $state;
+    // A track in use since before tracks kept their own start: work out once whether the start was placed by hand
+    if (!array_key_exists('user_start', $h['versions'][$idx])) {
+        $h['versions'][$idx]['user_start'] = ge_track_infer_user_start($db, $summit_id, $h, $idx);
+    }
+    $h['current'] = $idx;
     ge_history_save($summit_id, $group_id, $h);
     return $h;
+}
+
+/**
+ * Each track keeps its own planning settings (Chris, 2026-12-09/10):
+ * - the "use this track for planning" box and, when it is off, the hand-entered distance, climb and hike times
+ *   ('state', saved whenever the dashboard moves off the track: ge_history_note_current runs before every switch,
+ *   upload, edit and removal);
+ * - its own starting point: the start calculated from the track, unless the user placed the start by hand while
+ *   that track was in use ('user_start' = [lat, lng], recorded by ge_track_user_start_set()).
+ * ge_track_state_apply() puts both back when the track is picked again from the track box.
+ */
+function ge_track_state_capture($db, $summit_id, $group_id) {
+    $q = $db->prepare("SELECT s.hike_distance_mi, s.hike_elevation_gain_ft, s.hike_time_up_min, s.hike_time_down_min, g.use_for_hike_time
+                       FROM summits s JOIN gpx_tracks g ON g.summit_id = s.id AND g.planning_group_id = ?
+                       WHERE s.id = ?");
+    $q->execute([(int)$group_id, (int)$summit_id]);
+    $r = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$r) return null;
+    $num = fn($x) => ($x === null || $x === '') ? null : (float)$x;
+    return [
+        'use'       => !empty($r['use_for_hike_time']),
+        'dist_mi'   => $num($r['hike_distance_mi']),
+        'gain_ft'   => $num($r['hike_elevation_gain_ft']),
+        'up_min'    => $num($r['hike_time_up_min']),
+        'down_min'  => $num($r['hike_time_down_min']),
+        'saved_at'  => date('Y-m-d H:i:s'),
+    ];
+}
+
+/** The starting point calculated from a track file, as [lat, lon], or null. */
+function ge_track_own_start($path) {
+    static $cache = [];
+    if (!$path) return null;
+    if (array_key_exists($path, $cache)) return $cache[$path];
+    $a = is_readable($path) ? analyze_gpx_track($path, null) : null;
+    return $cache[$path] = ($a && !empty($a['trailhead_lat']) && !empty($a['trailhead_lon']))
+        ? [(float)$a['trailhead_lat'], (float)$a['trailhead_lon']] : null;
+}
+
+function ge_dist_m(array $a, array $b) {
+    $r = 6371000; $la1 = deg2rad($a[0]); $la2 = deg2rad($b[0]);
+    $x = sin(($la2 - $la1) / 2) ** 2 + cos($la1) * cos($la2) * sin(deg2rad($b[1] - $a[1]) / 2) ** 2;
+    return 2 * $r * asin(min(1, sqrt($x)));
+}
+
+/**
+ * For a track in use before tracks kept their own start: the summit's start counts as placed by hand only when it was
+ * set by hand and is not the calculated start of this track or of any other track in the list (then it is left over).
+ */
+function ge_track_infer_user_start($db, $summit_id, array $h, $idx) {
+    $q = $db->prepare("SELECT trailhead_lat, trailhead_lng, trailhead_manual FROM summits WHERE id = ?");
+    $q->execute([(int)$summit_id]);
+    $s = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$s || empty($s['trailhead_lat']) || empty($s['trailhead_lng']) || empty($s['trailhead_manual'])) return null;
+    $p = [(float)$s['trailhead_lat'], (float)$s['trailhead_lng']];
+    foreach ($h['versions'] as $v) {
+        $o = ge_track_own_start($v['file_path'] ?? '');
+        if ($o && ge_dist_m($p, $o) < 60) return null;
+    }
+    return $p;
+}
+
+/** The user placed (or cleared, with nulls) the starting point by hand: it now belongs to the track in use. */
+function ge_track_user_start_set($db, $summit_id, $group_id, $lat, $lng) {
+    $q = $db->prepare("SELECT COUNT(*) FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
+    $q->execute([(int)$summit_id, (int)$group_id]);
+    if (!(int)$q->fetchColumn()) return;
+    $h = ge_history_note_current($db, $summit_id, $group_id);
+    if ($h['current'] === null || !isset($h['versions'][$h['current']])) return;
+    $h['versions'][$h['current']]['user_start'] = ($lat === null || $lng === null || $lat === '' || $lng === '') ? null : [(float)$lat, (float)$lng];
+    ge_history_save($summit_id, $group_id, $h);
+}
+
+/**
+ * Right after a track became the one in use: its "use for planning" box (and, when off, its hand-entered numbers)
+ * as it was when last in use, and its own starting point (placed by hand, else calculated from the track).
+ */
+function ge_track_state_apply($db, array $summit, $group_id) {
+    $summit_id = (int)$summit['id'];
+    $h = ge_history_load($summit_id, $group_id);
+    $i = $h['current'];
+    if ($i === null || !isset($h['versions'][$i])) return;
+    $v = $h['versions'][$i];
+    $sets = []; $params = [];
+    $st = $v['state'] ?? null;
+    if (is_array($st)) {
+        $use = !empty($st['use']) ? 1 : 0;
+        $db->prepare("UPDATE gpx_tracks SET use_for_hike_time = ?, use_for_elevation = ? WHERE summit_id = ? AND planning_group_id = ?")
+           ->execute([$use, $use, $summit_id, (int)$group_id]);
+        if (!$use) {   // hand-entered numbers belong to this track
+            $sets[] = 'hike_distance_mi = ?';       $params[] = $st['dist_mi'] ?? null;
+            $sets[] = 'hike_elevation_gain_ft = ?'; $params[] = $st['gain_ft'] ?? null;
+            $sets[] = 'hike_time_up_min = ?';       $params[] = isset($st['up_min']) ? (int)$st['up_min'] : null;
+            $sets[] = 'hike_time_down_min = ?';     $params[] = isset($st['down_min']) ? (int)$st['down_min'] : null;
+        }
+    }
+    $start = (!empty($v['user_start']) && is_array($v['user_start'])) ? $v['user_start'] : ge_track_own_start($v['file_path'] ?? '');
+    if ($start) {
+        $sets[] = 'trailhead_lat = ?'; $params[] = $start[0];
+        $sets[] = 'trailhead_lng = ?'; $params[] = $start[1];
+        $sets[] = 'trailhead_manual = 1';
+    }
+    if (!$sets) return;
+    $params[] = $summit_id;
+    $db->prepare("UPDATE summits SET " . implode(', ', $sets) . " WHERE id = ?")->execute($params);
 }
 
 /** Add a track that just became the summit's current one (an upload or a SOTA Maps route). */
@@ -125,6 +240,7 @@ function ge_history_add($summit_id, $group_id, array $v) {
     }
     $v += ['saved_at' => date('Y-m-d H:i:s'), 'saved_by' => (string)getCurrentCallsign(), 'from_global' => false];
     $v['kind'] = $v['kind'] ?? ge_track_kind($v['filename'] ?? '', !empty($v['from_global']));
+    $v += ['user_start' => null];
     $h['versions'][] = $v;
     $h['current'] = count($h['versions']) - 1;
     ge_history_save($summit_id, $group_id, $h);
@@ -365,6 +481,7 @@ function ge_save($db, array $summit, $group_id, array $segs, array $opt) {
         'saved_by'   => getCurrentCallsign(),
         'points'     => $npts,
         'km'         => round((float)$r['stats']['total_distance'], 2),
+        'user_start' => null,
     ];
     $h['current'] = count($h['versions']) - 1;
     ge_history_save($summit_id, $group_id, $h);
