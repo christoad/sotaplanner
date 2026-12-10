@@ -129,7 +129,8 @@ function ge_history_note_current($db, $summit_id, $group_id) {
 
 /**
  * Each track keeps its own planning settings (Chris, 2026-12-09/10):
- * - the "use this track for planning" box and, when it is off, the hand-entered distance, climb and hike times
+ * - its difficulty (drive-up, easy ... very hard), and the "use this track for planning" box and, when it is off,
+ *   the hand-entered distance, climb and hike times
  *   ('state', saved whenever the dashboard moves off the track: ge_history_note_current runs before every switch,
  *   upload, edit and removal);
  * - its own starting point: the start calculated from the track, unless the user placed the start by hand while
@@ -137,7 +138,7 @@ function ge_history_note_current($db, $summit_id, $group_id) {
  * ge_track_state_apply() puts both back when the track is picked again from the track box.
  */
 function ge_track_state_capture($db, $summit_id, $group_id) {
-    $q = $db->prepare("SELECT s.hike_distance_mi, s.hike_elevation_gain_ft, s.hike_time_up_min, s.hike_time_down_min, g.use_for_hike_time
+    $q = $db->prepare("SELECT s.hike_distance_mi, s.hike_elevation_gain_ft, s.hike_time_up_min, s.hike_time_down_min, s.difficulty, g.use_for_hike_time
                        FROM summits s JOIN gpx_tracks g ON g.summit_id = s.id AND g.planning_group_id = ?
                        WHERE s.id = ?");
     $q->execute([(int)$group_id, (int)$summit_id]);
@@ -150,6 +151,7 @@ function ge_track_state_capture($db, $summit_id, $group_id) {
         'gain_ft'   => $num($r['hike_elevation_gain_ft']),
         'up_min'    => $num($r['hike_time_up_min']),
         'down_min'  => $num($r['hike_time_down_min']),
+        'difficulty'=> ($r['difficulty'] === null || $r['difficulty'] === '') ? null : (string)$r['difficulty'],
         'saved_at'  => date('Y-m-d H:i:s'),
     ];
 }
@@ -220,6 +222,8 @@ function ge_track_state_apply($db, array $summit, $group_id) {
             $sets[] = 'hike_time_up_min = ?';       $params[] = isset($st['up_min']) ? (int)$st['up_min'] : null;
             $sets[] = 'hike_time_down_min = ?';     $params[] = isset($st['down_min']) ? (int)$st['down_min'] : null;
         }
+        // Difficulty belongs to the track too (Chris, 2026-12-10: one track can be a drive-up, another a very hard hike)
+        if (array_key_exists('difficulty', $st)) { $sets[] = 'difficulty = ?'; $params[] = $st['difficulty']; }
     }
     $start = (!empty($v['user_start']) && is_array($v['user_start'])) ? $v['user_start'] : ge_track_own_start($v['file_path'] ?? '');
     if ($start) {

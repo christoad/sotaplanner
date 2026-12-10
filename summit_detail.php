@@ -1982,7 +1982,7 @@ if ($tl_show) {
         <div class="form-group" style="margin:0;">
           <label class="form-label">Hike Difficulty</label>
           <select class="form-select diff-select" name="difficulty" id="difficulty-input">
-            <option value="">— not set —</option>
+            <option value="">Not set</option>
             <option value="easy"     <?= ($summit['difficulty'] ?? '') === 'easy'     ? 'selected' : '' ?>>Easy</option>
             <option value="moderate" <?= ($summit['difficulty'] ?? '') === 'moderate' ? 'selected' : '' ?>>Moderate</option>
             <option value="hard"     <?= ($summit['difficulty'] ?? '') === 'hard'     ? 'selected' : '' ?>>Hard</option>
