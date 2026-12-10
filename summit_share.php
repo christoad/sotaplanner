@@ -313,7 +313,11 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     @media (max-width: 768px) {
       .page { padding: 1rem; }
       .topbar { padding: 0 1rem; }
-      .layout { grid-template-columns: 1fr; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .layout > * { min-width: 0; overflow-wrap: anywhere; }
+      .time-bar { height: auto; min-height: 44px; }
+      .time-bar-seg { padding: 4px 3px; text-align: center; }
+      .time-bar-label, .time-bar-time { white-space: normal; }
       .stat-grid { grid-template-columns: 1fr 1fr; }
       .stat-grid .stat-cell:last-child { grid-column: 1 / -1; }
       .save-banner .btn-primary { width: 100%; }

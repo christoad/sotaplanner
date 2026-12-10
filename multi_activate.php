@@ -1157,6 +1157,38 @@ a:hover { text-decoration: underline; }
 .tile-open:hover, .tile-open:focus-visible { color: var(--ink); background: var(--bg-2); text-decoration: none; outline: none; }
 .tile-open:focus-visible { box-shadow: 0 0 0 2px var(--accent-border); }
 @media (prefers-reduced-motion: reduce) { .tile-open { transition: none; } }
+
+/* ── Phone layout (2026-12-10). Desktop unchanged. ── */
+.tick-full { display: none; }
+@media (max-width: 768px) {
+  .card-title { flex-wrap: wrap; gap: 0.5rem; }
+  /* Route order: one column, top to bottom, with down arrows between stops */
+  .tiles-row { flex-direction: column; overflow-x: visible; padding: 0; }
+  .stop-col, .tile-end { flex: none; width: 100%; }
+  .tile-end { padding-top: 0.25rem; }
+  .conn { flex: 0 0 30px; height: 30px; }
+  .conn .c-h1, .conn .c-h2 { display: none; }
+  .conn .c-v, .conn.conn-flat .c-v { display: block; left: calc(50% - 1px); top: 2px; bottom: 9px; }
+  .conn .c-head { left: calc(50% - 7px); right: auto; top: auto; bottom: 1px; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid var(--cc); border-bottom: 0; }
+  .tile-reorder a, .tile-reorder span { width: 40px; height: 40px; font-size: 0.85rem; }
+  .tile-reorder a, .tile-reorder span { transform: rotate(90deg); }
+  .seg button { min-height: 40px; }
+  /* Outing timeline: colour bar without labels, then the times as a list */
+  .timeline-controls { flex-wrap: wrap; }
+  .timeline-controls > div { flex: 1 1 140px; }
+  .timeline-controls .form-select { width: 100%; font-size: 16px; }
+  .timeline-track { margin: 0; }
+  .leg-row { display: none; }
+  .time-bar { height: 16px; gap: 1px; border-radius: var(--r-sm); }
+  .time-bar-label, .time-bar-time { display: none; }
+  .tick-row { height: auto; margin-top: 0.75rem; display: flex; flex-direction: column; }
+  .tick { position: static; transform: none; text-align: left; white-space: normal; display: flex; align-items: baseline; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
+  .tick:first-child { border-top: 0; }
+  .tick-mark, .tick-type { display: none; }
+  .tick-time { order: -1; flex: 0 0 5.2rem; font-size: 0.85rem; }
+  .tick-full { display: block; font-size: 0.85rem; color: var(--ink-2); }
+  .form-input, .form-select { font-size: 16px; }
+}
 </style>
 </head>
 <body>
@@ -1641,6 +1673,7 @@ a:hover { text-decoration: underline; }
           <div class="tick-mark"></div>
           <div class="tick-type"><?= htmlspecialchars($m['short']) ?></div>
           <div class="tick-time" data-elapsed-min="<?= $m['min'] ?>"><?= htmlspecialchars(multi_clock_label($DEFAULT_START_MIN + $m['min'])) ?></div>
+          <div class="tick-full"><?= htmlspecialchars($m['full']) ?></div>
         </div>
       <?php endforeach; ?>
     </div>
@@ -1942,7 +1975,7 @@ if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
     document.querySelectorAll('.tile[draggable]').forEach(function(el) { el.removeAttribute('draggable'); });
     document.querySelectorAll('.tile-drag-handle').forEach(function(el) { el.style.display = 'none'; });
     const hint = document.getElementById('reorder-hint');
-    if (hint) hint.textContent = '(tap ◀ ▶ to reorder)';
+    if (hint) hint.textContent = window.matchMedia('(max-width: 768px)').matches ? '(tap ▲ ▼ to reorder)' : '(tap ◀ ▶ to reorder)';
 }
 
 // ── Drag-and-drop tile reorder ──

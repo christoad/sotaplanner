@@ -237,6 +237,12 @@ $additional_callsigns = $user_profile['additional_callsigns'] ?? '';
     }
     .btn-save:hover { background: var(--ink-2); }
     .btn-save:active { transform: scale(0.98); }
+    /* Phone top bar (2026-12-10): logo and user chip only; the logo leads to the dashboard */
+    @media (max-width: 768px) {
+      .topbar { padding: 0 1rem; }
+      .topbar-nav, .topbar-divider { display: none; }
+      input, select, textarea { font-size: 16px !important; }
+    }
   </style>
 </head>
 <body>
@@ -291,9 +297,9 @@ $additional_callsigns = $user_profile['additional_callsigns'] ?? '';
         <div class="section-label">Units of Measurement</div>
         <div class="units-toggle">
           <input type="radio" id="units_imperial" name="units" value="imperial" <?= $current_units === 'imperial' ? 'checked' : '' ?>>
-          <label for="units_imperial">Imperial &mdash; miles &amp; feet</label>
+          <label for="units_imperial">Imperial (miles &amp; feet)</label>
           <input type="radio" id="units_metric" name="units" value="metric" <?= $current_units === 'metric' ? 'checked' : '' ?>>
-          <label for="units_metric">Metric &mdash; km &amp; meters</label>
+          <label for="units_metric">Metric (km &amp; meters)</label>
         </div>
         <div class="hint">Applies to all distances and elevations across the app. Auto-detected from your callsign.</div>
       </div>

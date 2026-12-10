@@ -199,6 +199,14 @@ $google_maps = "https://www.google.com/maps/search/" . urlencode($summit_name . 
       .search-links { grid-template-columns: 1fr 1fr; }
       .grid-2col { grid-template-columns: 1fr; }
     }
+    /* Phone top bar (2026-12-10): logo mark, back link (shortened if long), user chip */
+    @media (max-width: 768px) {
+      .topbar { padding: 0 1rem; gap: 0.75rem; }
+      .topbar-logo > span:last-child, .topbar-divider { display: none; }
+      .topbar-nav { min-width: 0; flex: 1; }
+      .topbar-nav a { display: block; overflow: hidden; text-overflow: ellipsis; padding-left: 0.25rem; padding-right: 0.25rem; }
+      input, select, textarea { font-size: 16px !important; }
+    }
     </style>
 </head>
 <body>

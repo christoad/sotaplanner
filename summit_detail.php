@@ -1556,6 +1556,11 @@ if ($tl_show) {
       .field-row-2 { grid-template-columns: 1fr; }
       .field-row-3 { grid-template-columns: 1fr; }
       .page-header { flex-direction: column; gap: 0.75rem; }
+      /* Timeline labels wrap instead of being cut off ("Hike Down") */
+      .time-bar { height: auto; min-height: 44px; }
+      .time-bar-seg { padding: 4px 3px; text-align: center; }
+      .time-bar-label { white-space: normal; }
+      .form-input, .form-select, select, textarea { font-size: 16px; }
     }
   </style>
 </head>
