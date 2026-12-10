@@ -208,6 +208,9 @@ if (isset($_FILES['gpx_file']) && $_FILES['gpx_file']['error'] === UPLOAD_ERR_OK
                     if ($gpx_stats) {
                         try {
                             // Keep the old track in the summit's track list (its file is never deleted), then replace it
+                            $_had = $db->prepare("SELECT COUNT(*) FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
+                            $_had->execute([$summit_id, $current_group['id']]);
+                            $had_track = (int)$_had->fetchColumn() > 0;
                             ge_history_note_current($db, $summit_id, $current_group['id']);
 
                             $db->prepare("DELETE FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?")
@@ -285,6 +288,11 @@ if (isset($_FILES['gpx_file']) && $_FILES['gpx_file']['error'] === UPLOAD_ERR_OK
                                 'kind' => 'upload', 'file_path' => $filepath, 'filename' => $filename,
                                 'points' => (int)$gpx_stats['num_points'], 'km' => round((float)$gpx_stats['total_distance'], 2),
                             ]);
+                            // Replacing another track: the new one starts at its own starting point (each track keeps its own)
+                            if ($had_track && !empty($gpx_stats['trailhead_lat'])) {
+                                $db->prepare("UPDATE summits SET trailhead_lat = ?, trailhead_lng = ?, trailhead_manual = 1 WHERE id = ?")
+                                   ->execute([$gpx_stats['trailhead_lat'], $gpx_stats['trailhead_lon'], $summit_id]);
+                            }
                             header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&gpx=1");
                             exit;
                         } catch (Exception $e) {
@@ -344,12 +352,17 @@ if (isset($_POST['use_track']) && $current_group) {
     $sr->execute([$summit_id]);
     $srow = $sr->fetch(PDO::FETCH_ASSOC);
     $key = (string)$_POST['use_track'];
+    // The track being left keeps its own settings (use-data box, starting point, hand-entered numbers)
+    if ($srow) ge_history_note_current($db, $summit_id, (int)$srow['planning_group_id']);
     if (!$srow) $r = ['ok' => false, 'error' => 'Summit not found'];
     elseif (preg_match('/^v(\d+)$/', $key, $m)) $r = ge_restore($db, $srow, (int)$srow['planning_group_id'], (int)$m[1], ['use_for_planning' => true, 'set_start' => false]);
     elseif (preg_match('/^s(\d+)$/', $key, $m)) $r = ge_use_smp_route($db, $srow, (int)$srow['planning_group_id'], (int)$m[1]);
     elseif (preg_match('/^e\d+-\d+$/', $key)) $r = ge_use_shared_edit($db, $srow, (int)$srow['planning_group_id'], $key);
     else $r = ['ok' => false, 'error' => 'Pick a track first'];
-    if ($r['ok']) $db->prepare("UPDATE summits SET gpx_opted_out = 0 WHERE id = ?")->execute([$summit_id]);
+    if ($r['ok']) {
+        $db->prepare("UPDATE summits SET gpx_opted_out = 0 WHERE id = ?")->execute([$summit_id]);
+        ge_track_state_apply($db, $srow, (int)$srow['planning_group_id']);
+    }
     header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . ($r['ok'] ? "&track_switched=1" : "&track_error=" . urlencode($r['error'])) . "#gpx-card");
     exit;
 }
@@ -427,6 +440,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 
                 $stmt = $db->prepare("UPDATE summits SET trailhead_lat = ?, trailhead_lng = ?, trailhead_manual = TRUE WHERE id = ?");
                 $stmt->execute([$lat, $lng, $summit_id]);
+                if ($current_group) ge_track_user_start_set($db, $summit_id, $current_group['id'], $lat, $lng);
                 
                 $msg = urlencode("Coordinates set to: $lat, $lng (exact) + other fields saved");
                 header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&geocoded=" . $msg);
@@ -453,6 +467,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         
                         $stmt = $db->prepare("UPDATE summits SET trailhead_lat = ?, trailhead_lng = ?, trailhead_manual = FALSE WHERE id = ?");
                         $stmt->execute([$lat, $lng, $summit_id]);
+                        if ($current_group) ge_track_user_start_set($db, $summit_id, $current_group['id'], $lat, $lng);
                         
                         $msg = urlencode("Starting point set to: " . $formatted_address . " + other fields saved");
                         header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&geocoded=" . $msg);
@@ -498,6 +513,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $trailhead_lat = !empty($_POST['trailhead_lat']) ? (float)$_POST['trailhead_lat'] : null;
             $trailhead_lng = !empty($_POST['trailhead_lng']) ? (float)$_POST['trailhead_lng'] : null;
             $trailhead_manual = ($trailhead_lat !== null && $trailhead_lng !== null);
+            $_th = $db->prepare("SELECT trailhead_lat, trailhead_lng FROM summits WHERE id = ?");
+            $_th->execute([$summit_id]);
+            $_th_old = $_th->fetch(PDO::FETCH_ASSOC) ?: [];
+            $_th_moved = ($trailhead_lat === null) !== empty($_th_old['trailhead_lat'])
+                || ($trailhead_lat !== null && (abs($trailhead_lat - (float)$_th_old['trailhead_lat']) > 0.00001 || abs($trailhead_lng - (float)$_th_old['trailhead_lng']) > 0.00001));
 
             // Note: last_activated_date / activated_by are managed exclusively by the
             // Add Activation / Delete Activation handlers, never overwritten here.
@@ -527,6 +547,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $trailhead_manual,
                 $summit_id
             ]);
+            if ($_th_moved && $current_group) ge_track_user_start_set($db, $summit_id, $current_group['id'], $trailhead_lat, $trailhead_lng);
             
             // Calculate hike times
             if (!empty($_POST['hike_distance_mi']) && !empty($_POST['hike_elevation_gain_ft'])) {
@@ -657,6 +678,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['reset_trailhead'])) {
         $stmt = $db->prepare("UPDATE summits SET trailhead_lat = NULL, trailhead_lng = NULL, trailhead_manual = FALSE WHERE id = ?");
         $stmt->execute([$summit_id]);
+        if ($current_group) ge_track_user_start_set($db, $summit_id, $current_group['id'], null, null);
         logActivity($db, 'Trailhead reset', $log_summit_name, $log_sota_ref, $log_group_name);
         header("Location: summit_detail.php?id=" . $summit_id . "&group=" . ($current_group['id'] ?? '') . "&saved=1");
         exit;
@@ -670,6 +692,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($lat !== null && $lng !== null) {
             $stmt = $db->prepare("UPDATE summits SET trailhead_lat = ?, trailhead_lng = ?, trailhead_manual = TRUE WHERE id = ?");
             $stmt->execute([$lat, $lng, $summit_id]);
+            if ($current_group) ge_track_user_start_set($db, $summit_id, $current_group['id'], $lat, $lng);
             logActivity($db, 'Trailhead set via map', $log_summit_name, $log_sota_ref, $log_group_name);
             echo json_encode(['ok' => true]);
         } else {
@@ -1964,7 +1987,7 @@ if ($tl_show) {
         <div class="form-group" style="margin:0;">
           <label class="form-label">Hike Difficulty</label>
           <select class="form-select diff-select" name="difficulty" id="difficulty-input">
-            <option value="">— not set —</option>
+            <option value="">Not set</option>
             <option value="easy"     <?= ($summit['difficulty'] ?? '') === 'easy'     ? 'selected' : '' ?>>Easy</option>
             <option value="moderate" <?= ($summit['difficulty'] ?? '') === 'moderate' ? 'selected' : '' ?>>Moderate</option>
             <option value="hard"     <?= ($summit['difficulty'] ?? '') === 'hard'     ? 'selected' : '' ?>>Hard</option>
@@ -2185,7 +2208,7 @@ if ($tl_show) {
 
         <?php if ($gx_has): ?>
           <?php if ($gx_select): ?>
-            <label class="gx-label" for="trackPick"><?= $gx_cur ? 'Track in use' : 'Choose a track' ?></label>
+            <label class="gx-label" for="trackPick" id="gxPickLabel" data-text="<?= $gx_cur ? 'Track in use' : 'Choose a track' ?>"><?= $gx_cur ? 'Track in use' : 'Choose a track' ?></label>
             <select id="trackPick" class="gx-select" data-current="<?= htmlspecialchars($gx_cur['key'] ?? '') ?>">
               <?php if (!$gx_cur): ?><option value="" selected>No track in use</option><?php endif; ?>
               <?php foreach ($gx_tracks as $t): ?>
@@ -2210,7 +2233,7 @@ if ($tl_show) {
             </form>
             <button type="button" class="btn btn-ghost btn-sm" id="gxCancel">Cancel</button>
             <a class="btn btn-ghost btn-sm" id="gxDlSel" href="#">Download</a>
-            <div class="gx-hint">Shown as a dashed purple line on the map. Using it updates distance, climb and hike time; the track in use now stays in this list.</div>
+            <div class="gx-hint">Previewing only: shown as a dashed purple line on the map. Press Use this track to switch to it; then you can name it or change its settings. The track in use now stays in this list.</div>
           </div>
 
           <?php if ($gpx_data): ?>
@@ -2293,6 +2316,8 @@ if ($tl_show) {
         .gx-stop-f { margin-left:auto; }
         .gx-stop { border:none; background:none; padding:0.25rem 0.2rem; font-family:var(--font-sans); font-size:0.75rem; color:var(--ink-3); cursor:pointer; }
         .gx-stop:hover { color:var(--red); text-decoration:underline; }
+        /* While another track is previewed, hide the controls that act on the track in use (Chris, 2026-12-10: Rename renamed the wrong track) */
+        .gx-previewing .gx-props, .gx-previewing .gx-actions, .gx-previewing .gx-name { display:none; }
         .gx-name { margin-top:0.7rem; }
         .gx-name[hidden] { display:none; }
         .gx-name-row { display:flex; gap:0.35rem; }
@@ -2329,8 +2354,12 @@ if ($tl_show) {
         function onPick() {
           if (!sel) return;
           showMeta();
-          var v = sel.value, sw = document.getElementById('gxSwitch');
-          if (!v || v === cur) { sw.hidden = true; clearPreview(); return; }
+          var v = sel.value, sw = document.getElementById('gxSwitch'), lb = document.getElementById('gxPickLabel');
+          var previewing = !!v && v !== cur;
+          card.classList.toggle('gx-previewing', previewing);
+          if (lb) lb.textContent = previewing ? 'Previewing (not in use yet)' : lb.getAttribute('data-text');
+          if (!previewing) { sw.hidden = true; clearPreview(); return; }
+          var nf = document.getElementById('gxNameForm'); if (nf) nf.hidden = true;
           pickRoute(null);
           sw.hidden = false;
           document.getElementById('gxUseVal').value = v;
