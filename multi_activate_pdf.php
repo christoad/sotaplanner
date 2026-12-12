@@ -5,6 +5,7 @@ set_time_limit(180);
 
 require_once 'config.php';
 require_once __DIR__ . '/lib/fpdf.php';
+require_once __DIR__ . '/lib/qrcode.php';
 require_once __DIR__ . '/multi_alt_lib.php';
 require_once __DIR__ . '/drive_leg_lib.php';
 require_once __DIR__ . '/multi_leg_lib.php';
@@ -73,6 +74,7 @@ if ($selected_address) {
 }
 
 $activation_time_min = isset($_GET['activation_time']) ? max(10, min(240, (int)$_GET['activation_time'])) : 30;
+$with_directions = ($_GET['dir'] ?? '1') !== '0';   // the page's Download PDF menu: with or without turn by turn directions
 $start_time_min = isset($_GET['start_time']) ? (((int)$_GET['start_time'] % 1440) + 1440) % 1440 : 7 * 60;
 
 // ── Stops (mirrors multi_activate.php's build) ──
@@ -391,6 +393,21 @@ function pdf_weather_block($pdf, $page_w, $w, $units, $arrive_clock_min, $depart
     $pdf->SetTextColor(140, 138, 134);
     $pdf->Cell(0, 0.18, 'Weather data by Open-Meteo.com. Forecast as of ' . date('M j, g:i A') . '; adjusted to the summit elevation.', 0, 1);
     $pdf->SetTextColor(28, 27, 25);
+}
+
+// QR code drawn as vector squares (crisp at any print size). Phones open the link in Google Maps.
+function pdf_qr($pdf, $x, $y, $size, $text) {
+    $qr = QRCode::getMinimumQRCode($text, QR_ERROR_CORRECT_LEVEL_M);
+    $n = $qr->getModuleCount();
+    $cell = $size / ($n + 8);   // 4-module quiet zone on every side
+    $pdf->SetFillColor(255, 255, 255);
+    $pdf->Rect($x, $y, $size, $size, 'F');
+    $pdf->SetFillColor(0, 0, 0);
+    for ($r = 0; $r < $n; $r++) {
+        for ($c = 0; $c < $n; $c++) {
+            if ($qr->isDark($r, $c)) $pdf->Rect($x + ($c + 4) * $cell, $y + ($r + 4) * $cell, $cell, $cell, 'F');
+        }
+    }
 }
 
 function hex2rgb($hex) {
@@ -780,7 +797,7 @@ foreach ($stops as $i => $stop) {
 }
 
 // ── Driving directions ──────────────────────────────────────────────────────
-foreach ($legs as $leg) {
+foreach ($with_directions ? $legs : [] as $leg) {
     $pdf->AddPage();
     [$r, $g, $b] = hex2rgb($leg['color']);
     $pdf->SetFillColor($r, $g, $b);
@@ -846,7 +863,7 @@ foreach ($stops as $i => $stop) {
     // Same view as the Summit Detail page: GPX trail in brown, activation zone,
     // red summit dot, green starting-point dot, fitted to the trail.
     $az = $stop['az'];
-    $map_h = 4.4;
+    $map_h = 3.9;
     $fit = [[$stop['summit_lat'], $stop['summit_lng']]];
     $mk = [['lat' => $stop['summit_lat'], 'lng' => $stop['summit_lng'], 'color' => '#C03030', 'r' => 8, 'label' => 'Summit']];
     $start_pt = null;
@@ -901,42 +918,55 @@ foreach ($stops as $i => $stop) {
         $pdf->Ln(0.1);
     }
 
+    // QR code to the starting point (or the summit when no start is on file), right of the text below
+    $qr_is_start = $start_pt && ($stop['alt']['mode'] ?? '') !== 'return';   // "on the way down" pins sit on the summit
+    $qr_pt = $qr_is_start ? $start_pt : [$stop['summit_lat'], $stop['summit_lng']];
+    $qr_size = 1.15; $qr_x = 0.6 + $page_w - $qr_size; $qr_y = $pdf->GetY();
+    pdf_qr($pdf, $qr_x, $qr_y, $qr_size, 'https://www.google.com/maps/search/?api=1&query=' . round($qr_pt[0], 5) . ',' . round($qr_pt[1], 5));
+    $pdf->SetXY($qr_x - 0.2, $qr_y + $qr_size);
+    $pdf->SetFont('Helvetica', '', 7);
+    $pdf->SetTextColor(74, 72, 68);
+    $pdf->Cell($qr_size + 0.4, 0.14, pdftext('Scan for the ' . ($qr_is_start ? 'starting point' : 'summit') . ' in maps'), 0, 0, 'C');
+    $pdf->SetTextColor(28, 27, 25);
+    $pdf->SetXY(0.6, $qr_y);
+    $text_w = $page_w - $qr_size - 0.3;
     $pdf->SetFont('Helvetica', 'B', 9);
-    $pdf->Cell(0, 0.2, 'Coordinates', 0, 1);
+    $pdf->Cell($text_w, 0.2, 'Coordinates', 0, 1);
     $pdf->SetFont('Helvetica', '', 9);
     if ($stop['chained'] && (($stop['alt']['mode'] ?? '') === 'return')) {
-        $pdf->Cell(0, 0.2, pdftext('Reached on foot on the way down from #' . $i . ', no separate hike up.'), 0, 1);
+        $pdf->Cell($text_w, 0.2, pdftext('Reached on foot on the way down from #' . $i . ', no separate hike up.'), 0, 1);
     } elseif ($stop['chained']) {
-        $pdf->Cell(0, 0.2, pdftext('Hike starts at (on foot from #' . $i . '): ' . round($stop['alt']['lat'], 5) . ', ' . round($stop['alt']['lng'], 5)), 0, 1);
+        $pdf->Cell($text_w, 0.2, pdftext('Hike starts at (on foot from #' . $i . '): ' . round($stop['alt']['lat'], 5) . ', ' . round($stop['alt']['lng'], 5)), 0, 1);
     } elseif ($stop['has_trailhead']) {
-        $pdf->Cell(0, 0.2, pdftext('Trailhead / start point: ' . round($stop['lat'], 5) . ', ' . round($stop['lng'], 5)), 0, 1);
+        $pdf->Cell($text_w, 0.2, pdftext('Trailhead / start point: ' . round($stop['lat'], 5) . ', ' . round($stop['lng'], 5)), 0, 1);
     }
-    $pdf->Cell(0, 0.2, pdftext('Summit: ' . round($stop['summit_lat'], 5) . ', ' . round($stop['summit_lng'], 5)), 0, 1);
+    $pdf->Cell($text_w, 0.2, pdftext('Summit: ' . round($stop['summit_lat'], 5) . ', ' . round($stop['summit_lng'], 5)), 0, 1);
     $pdf->Ln(0.1);
 
     $pdf->SetFont('Helvetica', 'B', 9);
-    $pdf->Cell(0, 0.2, 'Hike', 0, 1);
+    $pdf->Cell($text_w, 0.2, 'Hike', 0, 1);
     $pdf->SetFont('Helvetica', '', 9);
     if ($stop['is_drive_up']) {
-        $pdf->Cell(0, 0.2, pdftext('Drive-up summit, no hike required.'), 0, 1);
+        $pdf->Cell($text_w, 0.2, pdftext('Drive-up summit, no hike required.'), 0, 1);
     } elseif ($stop['dist_mi'] || $stop['elev_ft']) {
         $trip_word = $stop['chained'] ? 'including the walk back to the car' : ($stop['continues'] ? 'up only, you continue on to the next summit' : 'round trip');
         $hike_line = ($stop['dist_mi'] ? number_format(convertDistance($stop['dist_mi'], $user_units), 1) . ' ' . getDistanceUnit($user_units) . ' ' . $trip_word : '')
             . ($stop['elev_ft'] ? ', ' . number_format(convertElevation($stop['elev_ft'], $user_units)) . ' ' . getElevationUnit($user_units) . ' gain' : '')
             . ($stop['hike_min'] ? ', about ' . formatTime($stop['hike_min']) . ' ' . ($stop['chained'] || $stop['continues'] ? '' : 'round trip') : '');
-        $pdf->Cell(0, 0.2, pdftext(trim($hike_line, " ,")), 0, 1);
+        $pdf->Cell($text_w, 0.2, pdftext(trim($hike_line, " ,")), 0, 1);
     } else {
         $pdf->SetTextColor(140, 138, 134);
-        $pdf->Cell(0, 0.2, 'No hike data on file for this summit.', 0, 1);
+        $pdf->Cell($text_w, 0.2, 'No hike data on file for this summit.', 0, 1);
         $pdf->SetTextColor(28, 27, 25);
     }
     if ($az && !empty($az['polygon'])) {
         $pdf->Ln(0.05);
         $pdf->SetFont('Helvetica', 'I', 8);
         $pdf->SetTextColor(140, 138, 134);
-        $pdf->MultiCell($page_w, 0.18, pdftext('Shaded area on the map is the approximate activation zone (source: ' . $az['source'] . ').'));
+        $pdf->MultiCell($text_w, 0.18, pdftext('Shaded area on the map is the approximate activation zone (source: ' . $az['source'] . ').'));
         $pdf->SetTextColor(28, 27, 25);
     }
+    $pdf->SetY(max($pdf->GetY(), $qr_y + $qr_size + 0.2));
 
     // Weather at the summit (best effort: a slow or missing forecast just leaves this block out)
     $arrive_min = null;

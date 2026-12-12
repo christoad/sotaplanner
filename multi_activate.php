@@ -1158,6 +1158,15 @@ a:hover { text-decoration: underline; }
 .tile-open:focus-visible { box-shadow: 0 0 0 2px var(--accent-border); }
 @media (prefers-reduced-motion: reduce) { .tile-open { transition: none; } }
 
+/* Download PDF: two choices, with or without turn by turn directions */
+.pdf-menu { position: relative; }
+.pdf-menu-list { display: none; position: absolute; top: calc(100% + 6px); right: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); min-width: 250px; overflow: hidden; z-index: 300; }
+.pdf-menu.open .pdf-menu-list { display: block; }
+.pdf-menu-list button { display: block; width: 100%; padding: 0.6rem 1rem; text-align: left; background: none; border: 0; cursor: pointer; font-family: var(--font-sans); font-size: 0.85rem; font-weight: 500; color: var(--ink); }
+.pdf-menu-list button + button { border-top: 1px solid var(--border); }
+.pdf-menu-list button span { display: block; font-size: 0.75rem; font-weight: 400; color: var(--ink-3); margin-top: 1px; }
+.pdf-menu-list button:hover, .pdf-menu-list button:focus-visible { background: var(--bg-2); outline: none; }
+
 /* ── Phone layout (2026-12-10). Desktop unchanged. ── */
 .tick-full { display: none; }
 @media (max-width: 768px) {
@@ -1269,7 +1278,13 @@ a:hover { text-decoration: underline; }
       <?php if ($gmaps_url): ?>
         <a href="<?= htmlspecialchars($gmaps_url) ?>" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" title="Open a round-trip route through every stop in Google Maps">Directions ↗</a>
       <?php endif; ?>
-      <a href="#" id="download-pdf-link" class="btn btn-ghost btn-sm" onclick="return downloadMultiPdf(this)" title="Download a printable PDF with the summit list, directions, and offline reference maps">Download PDF</a>
+      <div class="pdf-menu" id="pdfMenu">
+        <button type="button" id="download-pdf-link" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="pdfMenuList" onclick="togglePdfMenu()" title="Download a printable PDF with the schedule, maps and a page for each summit">Download PDF <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="pdf-menu-list" id="pdfMenuList">
+          <button type="button" onclick="downloadMultiPdf(true)">With driving directions<span>Turn by turn directions</span></button>
+          <button type="button" onclick="downloadMultiPdf(false)">Without driving directions<span>Summit details only</span></button>
+        </div>
+      </div>
       <form method="GET" action="multi_activate.php" class="save-inline">
         <input type="hidden" name="id" value="<?= $multi_id ?>">
         <input type="hidden" name="ids" value="<?= htmlspecialchars(implode(',', $route_tokens)) ?>">
@@ -1927,12 +1942,30 @@ function updateStartTime() {
 
 // Builds the offline-PDF link with the same start time currently shown on
 // screen (localStorage, since the server never stores it, see above).
-function downloadMultiPdf(link) {
+function togglePdfMenu(force) {
+    const menu = document.getElementById('pdfMenu');
+    const open = force !== undefined ? force : !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    document.getElementById('download-pdf-link').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) menu.querySelector('.pdf-menu-list button').focus();
+}
+document.addEventListener('click', e => {
+    const menu = document.getElementById('pdfMenu');
+    if (menu && !menu.contains(e.target)) togglePdfMenu(false);
+});
+document.addEventListener('keydown', e => {
+    const menu = document.getElementById('pdfMenu');
+    if (e.key === 'Escape' && menu && menu.classList.contains('open')) { togglePdfMenu(false); document.getElementById('download-pdf-link').focus(); }
+});
+
+function downloadMultiPdf(withDirections) {
+    togglePdfMenu(false);
     const params = new URLSearchParams({
         group: URL_BASE.group,
         ids: ROUTE_TOKENS.join(','),
         bk: '1',
         activation_time: URL_BASE.activation_time,
+        dir: withDirections ? '1' : '0',
     });
     if (URL_BASE.id) params.set('id', URL_BASE.id);
     try {
