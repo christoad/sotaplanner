@@ -2695,6 +2695,7 @@ const trailLat = <?= $summit['trailhead_lat'] ? (float)$summit['trailhead_lat'] 
 const trailLng = <?= $summit['trailhead_lng'] ? (float)$summit['trailhead_lng'] : 'null' ?>;
 
 const map = L.map('summit-map').setView([sumLat, sumLng], 13);
+window.summitMap = map;   // used by plug-in layers such as the discovered routes (dr_ui.js)
 
 // ── Advisory Notice pins: red numbered pins for coordinates found in the notices ──
 const advPins = <?= json_encode($adv_pins ?? []) ?>;

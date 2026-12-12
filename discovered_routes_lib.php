@@ -251,24 +251,12 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
            . 'Publish a trail discovery run that includes it (God Mode, <a href="discovered_publish.php">Publish discovered routes</a>).</div>';
         return;
     }
-    // A summit that already has a route of its own: draw it in gray on the panel map for comparison (God Mode testing).
-    $compare = null;
-    if ($ownRoute && !empty($gpx_data['file_path']) && file_exists($gpx_data['file_path'])) {
-        $path = extractGpxPath($gpx_data['file_path'], 300);
-        if (is_array($path)) {
-            $pts = isset($path['points']) ? $path['points'] : $path;
-            $compare = [];
-            foreach ($pts as $p) {
-                $lat = $p['lat'] ?? $p[0] ?? null; $lon = $p['lon'] ?? $p['lng'] ?? $p[1] ?? null;
-                if ($lat !== null && $lon !== null) $compare[] = [round((float)$lat, 5), round((float)$lon, 5)];
-            }
-        }
-    }
+    // The routes are drawn on the page's main map (dr_ui.js), which already shows the summit's own route in brown.
     $cfg = [
         'ref' => strtoupper($summit['sota_ref']), 'summitId' => (int)$summit['id'], 'groupId' => (int)($current_group['id'] ?? 0),
         'lat' => (float)$summit['latitude'], 'lon' => (float)$summit['longitude'], 'units' => $units === 'metric' ? 'metric' : 'imperial',
         'pace' => (float)($current_group['pace_multiplier'] ?? 1.0), 'ownRoute' => $ownRoute,
-        'usingDiscovered' => dr_is_discovered_gpx($gpx_data), 'compare' => $compare,
+        'usingDiscovered' => dr_is_discovered_gpx($gpx_data),
         'godMode' => isGodMode(), 'public' => dr_public(),
     ];
     ?>
@@ -282,7 +270,6 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
     <div class="dr-summit-conf" id="dr-summit-conf"></div>
   </div>
   <div id="dr-notice"></div>
-  <div id="dr-map" class="dr-map"></div>
   <div id="dr-legend" class="dr-legend"></div>
   <div id="dr-cards" class="dr-cards"><div class="dr-loading">Loading discovered routes...</div></div>
   <div class="dr-more">
