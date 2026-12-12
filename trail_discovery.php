@@ -1,6 +1,6 @@
 <?php
 /**
- * Trail Discovery test bench (God Mode only; linked from God Mode > Data Tools).
+ * Trail Discovery test bench (Admin Mode only; linked from Admin Mode > Data Tools).
  *
  * Runs the BRouter spiral search (trail_discovery_lib.php) on summits that already have a community
  * track, and scores each result against that track so we can tune the method before it ever runs
@@ -13,7 +13,7 @@ session_start();
 requireLogin();
 session_write_close();
 
-if (!isGodMode() && ($_SESSION['_god_mode_real_callsign'] ?? '') !== 'KI6CR') {
+if (!isAdminMode() && ($_SESSION['_admin_mode_real_callsign'] ?? '') !== 'KI6CR') {
     header('Location: index.php');
     exit;
 }
@@ -231,10 +231,10 @@ $def = td_default_settings();
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Trail Discovery | SOTA Planner</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="assets/fonts/fonts.css" rel="stylesheet">
 <style>
 :root {
-  --bg:#F7F6F3; --bg-2:#EFEDE8; --bg-3:#E5E2DA; --ink:#1C1B19; --ink-2:#4A4844; --ink-3:#8C8A86; --ink-4:#B8B5B0;
+  --bg:#F7F6F3; --bg-2:#EFEDE8; --bg-3:#E5E2DA; --ink:#1C1B19; --ink-2:#4A4844; --ink-3:#6B6964; --ink-4:#73706B;
   --accent:oklch(52% 0.13 50); --accent-bg:oklch(96% 0.04 65); --accent-border:oklch(84% 0.08 65);
   --green:oklch(52% 0.13 155); --green-bg:oklch(95% 0.04 155); --orange:oklch(62% 0.14 58); --orange-bg:oklch(96% 0.05 58);
   --red:oklch(52% 0.16 22); --red-bg:oklch(96% 0.04 22); --blue:oklch(52% 0.12 240); --blue-bg:oklch(95% 0.04 240);
@@ -316,12 +316,12 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--bg)} tr.sel td{backg
 </head>
 <body>
 <nav class="topbar">
-    <a class="logo" href="index.php"><img src="sota-planner-logo.svg" width="32" height="32" alt=""><span>SOTAplanner</span></a>
-    <nav><a href="god_mode.php?tab=data">God Mode</a><a href="brouter_paths.php">Path Finder</a><a href="brouter_test.php">Test bench</a></nav>
+    <a class="logo" href="index.php"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""><span>SOTAplanner</span></a>
+    <nav><a href="admin_mode.php?tab=data">Admin Mode</a><a href="brouter_paths.php">Path Finder</a><a href="brouter_test.php">Test bench</a></nav>
 </nav>
 <div class="page">
     <h1>Trail Discovery</h1>
-    <p class="sub">Searches outward from each summit in rings of probe points, routes every probe to the summit with our BRouter server, and reads each route from the top down until it reaches a road you can drive. Paved roads come first, dirt roads only when no paved start exists. Each test run covers one region's summits that already have a community track (this run: <?= tdp_h($curSet['region']) ?>, <?= count($testSet) ?> summits) and scores each result against that track. God Mode only.</p>
+    <p class="sub">Searches outward from each summit in rings of probe points, routes every probe to the summit with our BRouter server, and reads each route from the top down until it reaches a road you can drive. Paved roads come first, dirt roads only when no paved start exists. Each test run covers one region's summits that already have a community track (this run: <?= tdp_h($curSet['region']) ?>, <?= count($testSet) ?> summits) and scores each result against that track. Admin Mode only.</p>
 
 <?php if (!$tablesReady): ?>
     <div class="msg msg-error">The trail discovery tables do not exist yet. Run db_migrate.php first.</div>
@@ -761,5 +761,6 @@ if ($('runSel')) {
 }
 </script>
 <?php if ($bkey): ?><script src="https://maps.googleapis.com/maps/api/js?key=<?= tdp_h($bkey) ?>&callback=initMap&loading=async" async defer></script><?php endif; ?>
+<?php site_footer(); ?>
 </body>
 </html>

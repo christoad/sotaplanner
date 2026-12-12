@@ -75,6 +75,12 @@ if (!$public_view && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Opened from a link on another website: show a saved route, but never create, rename or
+// re-save one (otherwise any site could add or change routes on a signed-in user's dashboard).
+// The next click on this page comes from our own site and saves as usual.
+$no_save = !$public_view && isCrossSiteRequest();
+if ($no_save && !isset($_GET['id'])) { header('Location: index.php'); exit; }
+
 // ── Resolve which summits, and in what order ────────────────────────────────
 $multi_id = isset($_GET['id']) ? (int)$_GET['id'] : null;
 $multi_name = '';
@@ -266,7 +272,7 @@ foreach ($stops as $i => $_st) {
 $pace_mult = $current_group['pace_multiplier'] ?? 1.0;
 multi_alt_apply($stops, $alt_lookup['active'], $pace_mult);
 $exit_new = multi_exit_load($db, $multi_id);
-multi_leg_apply_brouter($stops, $want_hike, $pace_mult, $exit_new);
+multi_leg_apply_brouter($stops, $want_hike, $pace_mult, $exit_new, multi_end_load($db, $multi_id));
 
 // Suggest an alternate start where the previous summit sits on the next one's trail
 // (skipped for pairs that already have a pin, that this user opted out of / dismissed, or that have an explicit choice)
@@ -420,19 +426,22 @@ foreach ($stops as $i => $stop) {
         $up_note = '';
         if ($stop['chained']) {
             $um = $stop['alt']['method'] ?? '';
-            $up_note = ($um === 'tracks') ? 'dotted: joined from recorded GPX tracks'
+            $up_note = ($um === 'recorded') ? 'follows the recorded GPX track'
+                : (($um === 'tracks') ? 'dotted: joined from recorded GPX tracks'
                 : (($um === 'merged') ? 'dotted: recorded GPX tracks where they exist, OpenStreetMap trails (BRouter) between them'
-                : 'dotted: estimated from OpenStreetMap trails (BRouter)');
+                : 'dotted: estimated from OpenStreetMap trails (BRouter)'));
         }
         $map_hikes[] = ['key' => $hk, 'color' => $hcol, 'label' => $up_label . ' ' . $stop['name'], 'kind' => $stop['chained'] ? 'direct' : 'up', 'stop' => $i,
-                        'dotted' => (bool)$stop['chained'], 'note' => $up_note];
+                        'dotted' => $stop['chained'] && (($stop['alt']['method'] ?? '') !== 'recorded'), 'note' => $up_note];
         $elapsed += $stop['up_min'];
         $milestones[] = ['short' => 'On Summit', 'full' => 'On summit: ' . $stop['name'], 'min' => $elapsed];
     }
     $segments[] = ['type' => 'radio', 'label' => "Radio #$n", 'minutes' => $stop['act_min'], 'stop' => $i, 'color' => '#DE6E5A'];
     $elapsed += $stop['act_min'];
     if ($stop['down_min'] > 0) {
-        if (!empty($stop['back_routed'])) {
+        if (!empty($stop['loop_finish'])) {
+            $down_label = 'Finish the loop to the start';
+        } elseif (!empty($stop['back_routed'])) {
             $down_label = 'Return to #' . ($stop['chain_head'] + 1) . (count($stop['back_via'] ?? []) > 1 ? ' via ' . implode(', ', array_map(fn($v) => '#' . $v, array_slice($stop['back_via'], 0, -1))) : '');
         } elseif (!empty($stop['exit_new'])) {
             $down_label = "Down to #$n trailhead";
@@ -443,7 +452,8 @@ foreach ($stops as $i => $stop) {
         $hcol = $HIKE_COLORS[$hike_color_i % count($HIKE_COLORS)]; $hike_color_i++;
         $segments[] = ['type' => 'hike', 'label' => $down_label, 'minutes' => $stop['down_min'], 'stop' => $i, 'leg_key' => $hk, 'color' => $hcol];
         $down_dotted = !empty($stop['back_routed']);
-        $down_note = $down_dotted ? 'dotted: tracks back the same way, solid where it follows a recorded GPX track, then the recorded track of #' . ($stop['chain_head'] + 1) . ' down to the start' : '';
+        $down_note = $down_dotted ? 'dotted: tracks back the same way, solid where it follows a recorded GPX track, then the recorded track of #' . ($stop['chain_head'] + 1) . ' down to the start'
+            : (!empty($stop['loop_finish']) ? 'the rest of the recorded GPX track, back to the car' : '');
         $map_hikes[] = ['key' => $hk, 'color' => $hcol, 'label' => $down_label . ' (' . $stop['name'] . ')', 'kind' => 'down', 'stop' => $i,
                         'dotted' => $down_dotted, 'note' => $down_note];
         $elapsed += $stop['down_min'];
@@ -521,12 +531,14 @@ $total_drive_dist_mi_sum = array_sum(array_filter($leg_distances_mi)) + ($return
 // the totals snapshot) to the DB. Naming is the only separate, explicit action
 // (a small GET form in the header), see $_GET['name'] below.
 $is_saved = true;
-$renaming = !$public_view && array_key_exists('name', $_GET);
+$renaming = !$public_view && !$no_save && array_key_exists('name', $_GET);
 if ($renaming) $multi_name = trim($_GET['name']);
 $was_new = !$multi_id;
 
 if ($public_view) {
     // Read-only: nothing to save
+} elseif ($no_save) {
+    // Opened from another website: show only, see $no_save above
 } elseif ($multi_id) {
     $db->prepare("
         UPDATE multi_activations
@@ -548,7 +560,7 @@ if ($public_view) {
     $multi_id = (int)$db->lastInsertId();
     logActivity($db, 'Multi-activation saved', $multi_name ?: (count($summit_ids) . '-summit route'), count($summit_ids) . ' summits', $current_group['name']);
 }
-if (!$public_view) {
+if (!$public_view && !$no_save) {
     $ins = $db->prepare("INSERT INTO multi_activation_summits (multi_activation_id, summit_id, sort_order, leg_drive_time_min) VALUES (?, ?, ?, ?)");
     foreach ($summit_ids as $i => $sid) {
         $ins->execute([$multi_id, $sid, $i, $leg_times[$i] ?? null]);
@@ -604,6 +616,7 @@ foreach ($stops as $i => $stop) {
         // down uses it), so drawing that track would show a route that is not part of the plan
         'gpx_path' => $stop['gpx_path'],
         'chain_head' => $stop['chain_head'] ?? null, 'chain_end' => !empty($stop['chain_end']), 'exit_new' => !empty($stop['exit_new']), 'back_routed' => !empty($stop['back_routed']),
+        'continues' => !empty($stop['continues']), 'loop_route' => $stop['loop_route'] ?? null, 'up_from_track' => !empty($stop['up_from_track']),
         'chained' => $stop['chained'],
         'route' => $stop['route'] ?? null,
         'route_proven' => $stop['route_proven'] ?? null,
@@ -665,13 +678,13 @@ $share_url = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'sotaplanner.com') . rtrim(d
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Multi-Activation | SOTAplanner</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="assets/fonts/fonts.css" rel="stylesheet">
+<link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
+<script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
 <style>
 :root {
   --bg: #F7F6F3; --bg-2: #EFEDE8; --bg-3: #E5E2DA;
-  --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #8C8A86; --ink-4: #B8B5B0;
+  --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #6B6964; --ink-4: #73706B;
   --accent: oklch(52% 0.13 50); --accent-2: oklch(44% 0.13 50);
   --accent-bg: oklch(96% 0.04 65); --accent-border: oklch(84% 0.08 65);
   --green: #2D8653; --green-bg: #EBF5EF;
@@ -982,7 +995,10 @@ a:hover { text-decoration: underline; }
 .elev-trip { margin-top: var(--sp-3); }
 .elev-trip-title { font-size: 0.78rem; font-weight: 600; color: var(--ink-2); margin-bottom: 0.25rem; }
 .elev-canvas-wrap { position: relative; }
-.elev-canvas { width: 100%; height: 190px; display: block; }
+.elev-canvas { width: 100%; height: 190px; display: block; cursor: crosshair; touch-action: pan-y; }
+.elev-vline { position: absolute; width: 1px; background: var(--ink-3); pointer-events: none; }
+.elev-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--ink-3); pointer-events: none; }
+.elev-vline[hidden], .elev-dot[hidden] { display: none; }
 .elev-tip { position: absolute; top: 4px; pointer-events: none; background: var(--ink); color: #fff; font-size: 0.72rem; padding: 0.25rem 0.5rem; border-radius: var(--r-sm); white-space: nowrap; z-index: 2; }
 .elev-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-top: 0.35rem; font-size: 0.72rem; color: var(--ink-2); }
 .elev-legend .legend-swatch { margin-right: 0.3rem; }
@@ -1141,13 +1157,54 @@ a:hover { text-decoration: underline; }
 .tile-open:hover, .tile-open:focus-visible { color: var(--ink); background: var(--bg-2); text-decoration: none; outline: none; }
 .tile-open:focus-visible { box-shadow: 0 0 0 2px var(--accent-border); }
 @media (prefers-reduced-motion: reduce) { .tile-open { transition: none; } }
+
+/* Download PDF: two choices, with or without turn by turn directions */
+.pdf-menu { position: relative; }
+.pdf-menu-list { display: none; position: absolute; top: calc(100% + 6px); right: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); min-width: 250px; overflow: hidden; z-index: 300; }
+.pdf-menu.open .pdf-menu-list { display: block; }
+.pdf-menu-list button { display: block; width: 100%; padding: 0.6rem 1rem; text-align: left; background: none; border: 0; cursor: pointer; font-family: var(--font-sans); font-size: 0.85rem; font-weight: 500; color: var(--ink); }
+.pdf-menu-list button + button { border-top: 1px solid var(--border); }
+.pdf-menu-list button span { display: block; font-size: 0.75rem; font-weight: 400; color: var(--ink-3); margin-top: 1px; }
+.pdf-menu-list button:hover, .pdf-menu-list button:focus-visible { background: var(--bg-2); outline: none; }
+
+/* ── Phone layout (2026-12-10). Desktop unchanged. ── */
+.tick-full { display: none; }
+@media (max-width: 768px) {
+  .card-title { flex-wrap: wrap; gap: 0.5rem; }
+  /* Route order: one column, top to bottom, with down arrows between stops */
+  .tiles-row { flex-direction: column; overflow-x: visible; padding: 0; }
+  .stop-col, .tile-end { flex: none; width: 100%; }
+  .tile-end { padding-top: 0.25rem; }
+  .conn { flex: 0 0 30px; height: 30px; }
+  .conn .c-h1, .conn .c-h2 { display: none; }
+  .conn .c-v, .conn.conn-flat .c-v { display: block; left: calc(50% - 1px); top: 2px; bottom: 9px; }
+  .conn .c-head { left: calc(50% - 7px); right: auto; top: auto; bottom: 1px; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid var(--cc); border-bottom: 0; }
+  .tile-reorder a, .tile-reorder span { width: 40px; height: 40px; font-size: 0.85rem; }
+  .tile-reorder a, .tile-reorder span { transform: rotate(90deg); }
+  .seg button { min-height: 40px; }
+  /* Outing timeline: colour bar without labels, then the times as a list */
+  .timeline-controls { flex-wrap: wrap; }
+  .timeline-controls > div { flex: 1 1 140px; }
+  .timeline-controls .form-select { width: 100%; font-size: 16px; }
+  .timeline-track { margin: 0; }
+  .leg-row { display: none; }
+  .time-bar { height: 16px; gap: 1px; border-radius: var(--r-sm); }
+  .time-bar-label, .time-bar-time { display: none; }
+  .tick-row { height: auto; margin-top: 0.75rem; display: flex; flex-direction: column; }
+  .tick { position: static; transform: none; text-align: left; white-space: normal; display: flex; align-items: baseline; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
+  .tick:first-child { border-top: 0; }
+  .tick-mark, .tick-type { display: none; }
+  .tick-time { order: -1; flex: 0 0 5.2rem; font-size: 0.85rem; }
+  .tick-full { display: block; font-size: 0.85rem; color: var(--ink-2); }
+  .form-input, .form-select { font-size: 16px; }
+}
 </style>
 </head>
 <body>
 
 <nav class="topbar">
   <a href="index.php" class="topbar-logo">
-    <div class="logo-mark"><img src="sota-planner-logo.svg" width="32" height="32" alt=""></div>
+    <div class="logo-mark"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""></div>
     <span>SOTAplanner</span>
   </a>
   <div class="topbar-divider"></div>
@@ -1175,8 +1232,8 @@ a:hover { text-decoration: underline; }
       <?= userChipName(getCurrentCallsign()) ?>
       <svg class="user-chip-chevron" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="2,3.5 5,6.5 8,3.5"/></svg>
       <div class="user-dropdown">
-        <?php if (getCurrentCallsign() === 'KI6CR' || !empty($_SESSION['_god_mode_real_callsign'])): ?>
-          <a href="god_mode.php">God Mode</a>
+        <?php if (getCurrentCallsign() === 'KI6CR' || !empty($_SESSION['_admin_mode_real_callsign'])): ?>
+          <a href="admin_mode.php">Admin Mode</a>
         <?php endif; ?>
         <?= betaMenuLink() ?>
         <a href="user_settings.php">Settings</a>
@@ -1188,6 +1245,7 @@ a:hover { text-decoration: underline; }
     <?php endif; ?>
   </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <div class="page">
 
@@ -1220,14 +1278,20 @@ a:hover { text-decoration: underline; }
       <?php if ($gmaps_url): ?>
         <a href="<?= htmlspecialchars($gmaps_url) ?>" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" title="Open a round-trip route through every stop in Google Maps">Directions ↗</a>
       <?php endif; ?>
-      <a href="#" id="download-pdf-link" class="btn btn-ghost btn-sm" onclick="return downloadMultiPdf(this)" title="Download a printable PDF with the summit list, directions, and offline reference maps">Download PDF</a>
+      <div class="pdf-menu" id="pdfMenu">
+        <button type="button" id="download-pdf-link" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="pdfMenuList" onclick="togglePdfMenu()" title="Download a printable PDF with the schedule, maps and a page for each summit">Download PDF <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="pdf-menu-list" id="pdfMenuList">
+          <button type="button" onclick="downloadMultiPdf(true)">With driving directions<span>Turn by turn directions</span></button>
+          <button type="button" onclick="downloadMultiPdf(false)">Without driving directions<span>Summit details only</span></button>
+        </div>
+      </div>
       <form method="GET" action="multi_activate.php" class="save-inline">
         <input type="hidden" name="id" value="<?= $multi_id ?>">
         <input type="hidden" name="ids" value="<?= htmlspecialchars(implode(',', $route_tokens)) ?>">
         <input type="hidden" name="bk" value="1">
         <input type="hidden" name="group" value="<?= $current_group['id'] ?>">
         <input type="hidden" name="activation_time" value="<?= $activation_time_min ?>">
-        <input type="text" name="name" class="form-input" placeholder="Route name (optional)" value="<?= htmlspecialchars($multi_name) ?>">
+        <input type="text" name="name" class="form-input" aria-label="Route name" placeholder="Route name (optional)" value="<?= htmlspecialchars($multi_name) ?>">
         <button type="submit" class="btn btn-primary btn-sm">Save</button>
       </form>
       <form method="POST" id="delete-form" style="display:none">
@@ -1385,7 +1449,8 @@ a:hover { text-decoration: underline; }
           $nx_method = $nx['alt']['method'] ?? null;
           $nx_can_hike = $has_next && !$nx['is_drive_up'] && $nx['ref'] !== $stop['ref'];
           $is_new = !empty($stop['exit_new']);
-          $sel = $nx_hike ? 'hike' : ($is_new ? 'new' : 'back');
+          $loop_ok = $on_foot && !empty($stop['loop_ok']);   // every leg so far followed one recorded track that ends back at the car
+          $sel = $nx_hike ? 'hike' : ($is_new ? 'new' : (!empty($stop['loop_finish']) ? 'loop' : 'back'));
           // Wording follows the flow: a drive-up summit has no hike to come back from, so the choice is
           // simply what happens next
           if (!empty($stop['is_drive_up'])) $back_label = $has_next ? 'Travel on to #' . ($i + 2) : ($end_other ? 'Travel to finish' : 'Travel home');
@@ -1453,9 +1518,12 @@ a:hover { text-decoration: underline; }
         <span class="tile-next-label">After this summit</span>
         <?php if (!$public_view): ?>
         <div class="seg" role="radiogroup">
-          <button type="button" role="radio" aria-checked="<?= $sel === 'back' ? 'true' : 'false' ?>" class="<?= $sel === 'back' ? 'on' : '' ?>" onclick="if(!this.classList.contains('on'))setAfter(<?= $i ?>, 'back')"><?= $back_label ?></button>
+          <button type="button" role="radio" aria-checked="<?= $sel === 'back' ? 'true' : 'false' ?>" class="<?= $sel === 'back' ? 'on' : '' ?>" onclick="if(!this.classList.contains('on'))setAfter(<?= $i ?>, 'back'<?= $loop_ok ? ', 1' : '' ?>)"><?= $back_label ?></button>
+          <?php if ($loop_ok): ?>
+          <button type="button" role="radio" aria-checked="<?= $sel === 'loop' ? 'true' : 'false' ?>" class="<?= $sel === 'loop' ? 'on' : '' ?>" title="Carry on along the recorded GPX track back to the car" onclick="if(!this.classList.contains('on'))setAfter(<?= $i ?>, 'loop')">Finish the loop</button>
+          <?php endif; ?>
           <?php if ($has_next): ?>
-          <button type="button" role="radio" aria-checked="<?= $sel === 'hike' ? 'true' : 'false' ?>" class="<?= $sel === 'hike' ? 'on' : '' ?>"<?= $nx_can_hike ? '' : ' disabled' ?><?= ($sel === 'hike' && !in_array($nx_method, ['brouter', 'merged'], true)) ? ' data-auto="1" title="Currently using a shared start point. Click to plan the walk with the path finder instead."' : '' ?> onclick="if(!this.classList.contains('on')||this.dataset.auto)setAfter(<?= $i ?>, 'hike')">Hike direct to #<?= $i + 2 ?></button>
+          <button type="button" role="radio" aria-checked="<?= $sel === 'hike' ? 'true' : 'false' ?>" class="<?= $sel === 'hike' ? 'on' : '' ?>"<?= $nx_can_hike ? '' : ' disabled' ?><?= ($sel === 'hike' && !in_array($nx_method, ['brouter', 'merged', 'tracks', 'recorded'], true)) ? ' data-auto="1" title="Currently using a shared start point. Click to plan the walk with the path finder instead."' : '' ?> onclick="if(!this.classList.contains('on')||this.dataset.auto)setAfter(<?= $i ?>, 'hike')">Hike direct to #<?= $i + 2 ?></button>
           <?php endif; ?>
           <?php if ($on_foot): ?>
           <button type="button" role="radio" aria-checked="<?= $sel === 'new' ? 'true' : 'false' ?>" class="<?= $sel === 'new' ? 'on' : '' ?>" onclick="if(!this.classList.contains('on'))setAfter(<?= $i ?>, 'new')">Down to this summit's trailhead</button>
@@ -1463,11 +1531,13 @@ a:hover { text-decoration: underline; }
         </div>
         <div class="tile-next-msg" id="after-err-<?= $i ?>" hidden></div>
         <?php else: ?>
-        <div class="after-pick"><?= $sel === 'hike' ? 'Hike direct to #' . ($i + 2) : ($sel === 'new' ? "Down to this summit's trailhead" : $back_label) ?></div>
+        <div class="after-pick"><?= $sel === 'hike' ? 'Hike direct to #' . ($i + 2) : ($sel === 'new' ? "Down to this summit's trailhead" : ($sel === 'loop' ? 'Finish the loop' : $back_label)) ?></div>
         <?php endif; ?>
 
         <?php if ($sel === 'hike'): ?>
-          <?php if ($nx_method === 'brouter'): ?>
+          <?php if ($nx_method === 'recorded'): ?>
+            <div class="tile-next-msg ok">Hike <?= formatTime($nx['up_min']) ?> to #<?= $i + 2 ?>: <?= number_format($nx['leg_dist_mi'], 1) ?> mi, <?= number_format($nx['leg_gain_ft']) ?> ft climb, following the recorded GPX track that passes both summits.</div>
+          <?php elseif ($nx_method === 'brouter'): ?>
             <div class="tile-next-msg ok">Hike <?= formatTime($nx['up_min']) ?> to #<?= $i + 2 ?>: <?= number_format($nx['leg_dist_mi'], 1) ?> mi, <?= number_format($nx['leg_gain_ft']) ?> ft climb, following map trails.</div>
           <?php elseif ($nx_method === 'merged'): ?>
             <div class="tile-next-msg ok">Hike <?= formatTime($nx['up_min']) ?> to #<?= $i + 2 ?>: <?= number_format($nx['leg_dist_mi'], 1) ?> mi, <?= number_format($nx['leg_gain_ft']) ?> ft climb, following recorded GPX tracks where they exist and map trails between them.</div>
@@ -1481,6 +1551,7 @@ a:hover { text-decoration: underline; }
           <?php if ($stop['down_min'] > 0): ?>
             <div class="tile-next-msg ok">
               <?php if ($sel === 'new'): ?>Walk <?= formatTime($stop['down_min']) ?> down this summit's own trail to its starting point.
+              <?php elseif ($sel === 'loop'): ?>Finish the loop: <?= formatTime($stop['down_min']) ?> (<?= number_format($stop['dist_down'], 1) ?> mi) on the rest of the recorded GPX track, back to the car.
               <?php elseif (!empty($stop['back_routed'])): ?>Track back <?= formatTime($stop['down_min']) ?> (<?= number_format($stop['dist_down'], 1) ?> mi) via <?= htmlspecialchars(implode(', ', array_map(fn($n) => '#' . $n, $stop['back_via'] ?? []))) ?> to the start.
               <?php else: ?>Hike down <?= formatTime($stop['down_min']) ?>.<?php endif; ?>
             </div>
@@ -1531,7 +1602,7 @@ a:hover { text-decoration: underline; }
           <div class="tile-next-label">Finish at</div>
           <div class="act-stat" id="finish-stat"><span class="act-val finish-val"><?= htmlspecialchars($finish_text) ?></span> <button type="button" class="act-edit" title="Change where the route finishes" aria-label="Edit finish address" onclick="editFinish()"><?= $EDIT_SVG ?></button></div>
           <div class="finish-edit" id="finish-edit" hidden>
-            <select class="tile-next-select" id="finish-select" onchange="finishChosen(this.value)">
+            <select class="tile-next-select" aria-label="Where the route ends" id="finish-select" onchange="finishChosen(this.value)">
               <option value="0"<?= !$end_other ? ' selected' : '' ?>><?= $selected_address ? htmlspecialchars(multi_leg_address_label($selected_address)) . ' (start address)' : 'Last trailhead (no address)' ?></option>
               <?php foreach ($dash_addresses as $_a): if ($selected_address && (int)$_a['id'] === (int)$selected_address['id']) continue; ?>
               <option value="<?= (int)$_a['id'] ?>"<?= ($end_other && (int)$finish_addr['id'] === (int)$_a['id']) ? ' selected' : '' ?>><?= htmlspecialchars(multi_leg_address_label($_a)) ?></option>
@@ -1617,6 +1688,7 @@ a:hover { text-decoration: underline; }
           <div class="tick-mark"></div>
           <div class="tick-type"><?= htmlspecialchars($m['short']) ?></div>
           <div class="tick-time" data-elapsed-min="<?= $m['min'] ?>"><?= htmlspecialchars(multi_clock_label($DEFAULT_START_MIN + $m['min'])) ?></div>
+          <div class="tick-full"><?= htmlspecialchars($m['full']) ?></div>
         </div>
       <?php endforeach; ?>
     </div>
@@ -1687,7 +1759,7 @@ a:hover { text-decoration: underline; }
     <?php foreach ($elev_trips as $ti => $trip): ?>
       <div class="elev-trip">
         <div class="elev-trip-title"><?= htmlspecialchars($trip['title']) ?></div>
-        <div class="elev-canvas-wrap"><canvas class="elev-canvas" data-trip="<?= (int)$ti ?>"></canvas><div class="elev-tip" hidden></div></div>
+        <div class="elev-canvas-wrap"><canvas class="elev-canvas" data-trip="<?= (int)$ti ?>"></canvas><div class="elev-vline" hidden></div><div class="elev-dot" hidden></div><div class="elev-tip" hidden></div></div>
         <div class="elev-legend">
           <?php foreach ($trip['segments'] as $sg): ?>
             <span><span class="legend-swatch" style="background:<?= htmlspecialchars($sg['color']) ?>;"></span><?= htmlspecialchars($sg['label']) ?></span>
@@ -1708,9 +1780,7 @@ a:hover { text-decoration: underline; }
 
 </div>
 
-<footer class="footer">
-  SOTAplanner &nbsp;·&nbsp; <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 const MAP_STOPS = <?= json_encode($map_stops, JSON_UNESCAPED_UNICODE) ?>;
@@ -1872,12 +1942,30 @@ function updateStartTime() {
 
 // Builds the offline-PDF link with the same start time currently shown on
 // screen (localStorage, since the server never stores it, see above).
-function downloadMultiPdf(link) {
+function togglePdfMenu(force) {
+    const menu = document.getElementById('pdfMenu');
+    const open = force !== undefined ? force : !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    document.getElementById('download-pdf-link').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) menu.querySelector('.pdf-menu-list button').focus();
+}
+document.addEventListener('click', e => {
+    const menu = document.getElementById('pdfMenu');
+    if (menu && !menu.contains(e.target)) togglePdfMenu(false);
+});
+document.addEventListener('keydown', e => {
+    const menu = document.getElementById('pdfMenu');
+    if (e.key === 'Escape' && menu && menu.classList.contains('open')) { togglePdfMenu(false); document.getElementById('download-pdf-link').focus(); }
+});
+
+function downloadMultiPdf(withDirections) {
+    togglePdfMenu(false);
     const params = new URLSearchParams({
         group: URL_BASE.group,
         ids: ROUTE_TOKENS.join(','),
         bk: '1',
         activation_time: URL_BASE.activation_time,
+        dir: withDirections ? '1' : '0',
     });
     if (URL_BASE.id) params.set('id', URL_BASE.id);
     try {
@@ -1920,7 +2008,7 @@ if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
     document.querySelectorAll('.tile[draggable]').forEach(function(el) { el.removeAttribute('draggable'); });
     document.querySelectorAll('.tile-drag-handle').forEach(function(el) { el.style.display = 'none'; });
     const hint = document.getElementById('reorder-hint');
-    if (hint) hint.textContent = '(tap ◀ ▶ to reorder)';
+    if (hint) hint.textContent = window.matchMedia('(max-width: 768px)').matches ? '(tap ▲ ▼ to reorder)' : '(tap ◀ ▶ to reorder)';
 }
 
 // ── Drag-and-drop tile reorder ──
@@ -2079,8 +2167,14 @@ function hikePathFor(h) {
         if (s.alt && !s.alt.ret) return [[s.alt.lat, s.alt.lng], [s.summit_lat, s.summit_lng]];
         return null;
     }
-    if (h.kind === 'up') return hikeOwnPath(s);
+    if (h.kind === 'up') {
+        const own = hikeOwnPath(s);
+        // Carrying on to the next summit: only the way up to this summit, not the rest of the recorded hike
+        if (own && s.continues && s.gpx_path) return summitToStart(own, s.summit_lat, s.summit_lng).reverse();
+        return own;
+    }
     // Walking down after the radio
+    if (s.loop_route && s.loop_route.length > 1) return s.loop_route;
     if (s.exit_new) return hikeOwnPath(s);
     if (s.back_routed && s.chain_head !== null) {
         // Back the way we came: each leg in reverse, then the first summit's own way down
@@ -2458,22 +2552,51 @@ function drawElevCharts() {
             c.fillStyle = '#1C1B19'; c.font = '600 11px "DM Sans", system-ui, sans-serif';
             c.fillText('#' + (sg.summit + 1), x, y - 7);
         });
-        // Hover read-out
-        const tip = cv.parentNode.querySelector('.elev-tip');
-        cv.onmousemove = function(ev) {
-            const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left;
+        // Hover read-out: a cursor line and dot on the profile, and a matching dot on the map
+        const wrap = cv.parentNode, tip = wrap.querySelector('.elev-tip');
+        const vline = wrap.querySelector('.elev-vline'), dot = wrap.querySelector('.elev-dot');
+        function hide() { tip.hidden = true; vline.hidden = true; dot.hidden = true; elevMapDot(null); }
+        function show(clientX) {
+            const r = cv.getBoundingClientRect(), mx = clientX - r.left;
             const d = Math.min(total, Math.max(0, (mx - L_) / pw * total));
             let best = null;
             trip.segments.forEach(sg => { if (d >= sg.start_m - 1 && d <= sg.end_m + 1) best = sg; });
-            if (!best) { tip.hidden = true; return; }
-            let q = best.pts[0];
-            best.pts.forEach(p => { if (Math.abs(p[0] - d) < Math.abs(q[0] - d)) q = p; });
-            tip.textContent = best.label + ': ' + (q[0] * dK).toFixed(2) + ' ' + dU + ', ' + Math.round(q[1] * eK).toLocaleString() + ' ' + eU;
+            if (!best) { hide(); return; }
+            // Interpolate between the two profile points either side of the cursor
+            const P = best.pts;
+            let k = 0;
+            while (k < P.length - 2 && P[k + 1][0] < d) k++;
+            const a = P[k], b = P[k + 1] || a, span = b[0] - a[0];
+            const f = span > 0 ? Math.min(1, Math.max(0, (d - a[0]) / span)) : 0;
+            const ele = a[1] + (b[1] - a[1]) * f, dd = a[0] + span * f;
+            const x = X(dd), y = Y(ele);
+            vline.style.left = x + 'px'; vline.style.top = T_ + 'px'; vline.style.height = ph + 'px'; vline.hidden = false;
+            dot.style.left = x + 'px'; dot.style.top = y + 'px'; dot.style.background = best.color; dot.hidden = false;
+            tip.textContent = best.label + ': ' + (dd * dK).toFixed(2) + ' ' + dU + ', ' + Math.round(ele * eK).toLocaleString() + ' ' + eU;
             tip.hidden = false;
-            tip.style.left = Math.min(Math.max(0, mx + 10), W - tip.offsetWidth) + 'px';
-        };
-        cv.onmouseleave = () => { tip.hidden = true; };
+            tip.style.left = Math.min(Math.max(0, x + 10), W - tip.offsetWidth) + 'px';
+            if (a.length > 3 && b.length > 3) elevMapDot([a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f], best.color);
+        }
+        cv.onmousemove = ev => show(ev.clientX);
+        cv.onmouseleave = hide;
+        // Phones: drag a finger along the profile
+        cv.ontouchstart = cv.ontouchmove = function(ev) { if (ev.touches.length === 1) { show(ev.touches[0].clientX); ev.preventDefault(); } };
+        cv.ontouchend = cv.ontouchcancel = hide;
     });
+}
+// The map dot that follows the elevation profile cursor (null hides it)
+let _elevMapDot = null;
+function elevMapDot(ll, color) {
+    if (typeof mapInstance === 'undefined' || !mapInstance) return;
+    if (!ll) { if (_elevMapDot) { _elevMapDot.remove(); _elevMapDot = null; } return; }
+    if (!_elevMapDot) {
+        _elevMapDot = L.circleMarker(ll, { radius: 8, weight: 3, color: '#fff', fillColor: color, fillOpacity: 1, interactive: false }).addTo(mapInstance);
+    } else {
+        _elevMapDot.setLatLng(ll); _elevMapDot.setStyle({ fillColor: color });
+    }
+    _elevMapDot.bringToFront();
+    // Keep the dot in view without jumping the map around: only pan once it leaves the visible area
+    if (!mapInstance.getBounds().pad(-0.05).contains(ll)) mapInstance.panTo(ll, { animate: false });
 }
 if (typeof ELEV_TRIPS !== 'undefined' && ELEV_TRIPS.length) {
     drawElevCharts();
@@ -2516,7 +2639,7 @@ function buildOtherSummitsLayer() {
         const icon = L.divIcon({ className: '', html: '<div class="lmap-other">' + s.points + '</div>', iconSize: [18, 18], iconAnchor: [9, 9] });
         const marker = L.marker([s.lat, s.lng], { icon: icon });
         const popupHtml = '<div style="font-weight:600; font-size:0.85rem;">' + s.name + '</div>'
-            + '<div style="font-family:monospace; font-size:0.72rem; color:#8C8A86; margin-bottom:8px;">' + s.ref + '</div>'
+            + '<div style="font-family:monospace; font-size:0.72rem; color:#6B6964; margin-bottom:8px;">' + s.ref + '</div>'
             + '<button class="lmap-add-btn" onclick="addSummitToRoute(' + s.id + ')">+ Add to Route</button>';
         marker.bindPopup(popupHtml);
         marker.addTo(layer);
@@ -2575,7 +2698,7 @@ function loadAllSummits() {
                 const icon = L.divIcon({ className: '', html: '<div class="lmap-other lmap-global">' + s.points + '</div>', iconSize: [18, 18], iconAnchor: [9, 9] });
                 const marker = L.marker([s.lat, s.lng], { icon: icon });
                 marker.bindPopup('<div style="font-weight:600; font-size:0.85rem;">' + escapeHtmlMap(s.name) + '</div>'
-                    + '<div style="font-family:monospace; font-size:0.72rem; color:#8C8A86; margin-bottom:2px;">' + escapeHtmlMap(s.ref) + '</div>'
+                    + '<div style="font-family:monospace; font-size:0.72rem; color:#6B6964; margin-bottom:2px;">' + escapeHtmlMap(s.ref) + '</div>'
                     + '<div style="font-size:0.72rem; color:#4A4844; margin-bottom:8px;">' + s.points + ' pt' + (s.points === 1 ? '' : 's') + ', ' + s.alt_ft.toLocaleString() + ' ft</div>'
                     + '<button class="lmap-add-btn" onclick="addNewSummitToRoute(\'' + escapeHtmlMap(s.ref) + '\', this)">+ Add to Route</button>');
                 marker.addTo(layer);
@@ -2729,13 +2852,14 @@ function editActTime(i) {
     if (btns[2]) btns[2].onclick = () => setActTime(i, 0);
     inp.onkeydown = e => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') window.location.reload(); };
 }
-function setAfter(i, choice) {
+function setAfter(i, choice, loopOk) {
     const a = MAP_STOPS[i], b = MAP_STOPS[i + 1];
     if (!a) return;
     const err = document.getElementById('after-err-' + i);
     if (err) err.hidden = true;
     if (choice === 'hike') document.body.style.cursor = 'progress';   // first time for a pair, the path finder may take a few seconds
     const params = { action: 'after', from_id: a.id, to_id: b ? b.id : 0, choice: choice, multi_id: MULTI_ID };
+    if (loopOk) params.loop_ok = 1;   // "Track back" chosen over finishing the loop: remember it
     fetch('multi_leg_save.php', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(params) })
         .then(r => r.json())
         .then(d => {

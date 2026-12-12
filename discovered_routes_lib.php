@@ -3,14 +3,14 @@
  * Discovered routes on the summit page (branch discovered-routes, started 2026-11-24).
  * Design notes: research/discovered-routes-picker.md.
  *
- * Trail discovery (trail_discovery_lib.php, God Mode) saves every candidate route of a test run as a gzip file.
+ * Trail discovery (trail_discovery_lib.php, Admin Mode) saves every candidate route of a test run as a gzip file.
  * "Publishing" a run (discovered_publish.php) copies its summits into discovered_summits / discovered_routes and
  * writes a slim copy of each file to sota_discovered/published/. The summit page panel reads them through
  * discovered_routes.php.
  *
  * Who sees it:
  *  - Launch switch app_settings 'discovered_routes_public' (OFF until Four Days in May 2027): when on, everyone.
- *  - Before launch: God Mode only, and on the summit page only while God Mode's "Discovery mode" is switched on
+ *  - Before launch: Admin Mode only, and on the summit page only while Admin Mode's "Discovery mode" is switched on
  *    (app_settings 'discovery_mode_<CALLSIGN>'), so the regular summit page stays exactly as it is otherwise.
  *
  * This file never edits trail discovery itself; it only reads the run files.
@@ -37,13 +37,13 @@ function dr_public() {
 
 /** May this user read discovered routes at all? */
 function dr_can_see() {
-    return dr_public() || isGodMode();
+    return dr_public() || isAdminMode();
 }
 
-/** God Mode's personal "Discovery mode" switch (remembered per callsign). */
+/** Admin Mode's personal "Discovery mode" switch (remembered per callsign). */
 function dr_mode_on() {
     static $v = null;
-    if ($v === null) $v = isGodMode() && dr_setting('discovery_mode_' . getCurrentCallsign()) === '1';
+    if ($v === null) $v = isAdminMode() && dr_setting('discovery_mode_' . getCurrentCallsign()) === '1';
     return $v;
 }
 
@@ -53,14 +53,14 @@ function dr_set_mode($on) {
        ->execute(['discovery_mode_' . getCurrentCallsign(), $on ? '1' : '0']);
 }
 
-/** Does the summit page show the panel? Public after launch; before that God Mode with Discovery mode on. */
+/** Does the summit page show the panel? Public after launch; before that Admin Mode with Discovery mode on. */
 function dr_panel_on() {
     return dr_public() || dr_mode_on();
 }
 
-/** User chip menu item for God Mode: switches Discovery mode on or off and comes back to this page. */
+/** User chip menu item for Admin Mode: switches Discovery mode on or off and comes back to this page. */
 function dr_menu_link() {
-    if (!isGodMode()) return '';
+    if (!isAdminMode()) return '';
     $on = dr_mode_on();
     $back = $_SERVER['REQUEST_URI'] ?? 'index.php';
     $href = 'discovered_routes.php?action=mode&on=' . ($on ? '0' : '1') . '&back=' . rawurlencode($back);
@@ -240,7 +240,7 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
     catch (Throwable $e) { $ds = false; }   // tables not migrated yet
 
     $ownRoute = $gpx_data && !dr_is_discovered_gpx($gpx_data);
-    // After launch the panel is only for summits with no hike data of their own; God Mode in Discovery mode sees it anyway.
+    // After launch the panel is only for summits with no hike data of their own; Admin Mode in Discovery mode sees it anyway.
     $hasOwnData = $ownRoute || (!$gpx_data && !empty($summit['hike_distance_mi']));
     if ($hasOwnData && !dr_mode_on()) return;
 
@@ -248,7 +248,7 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
     echo '<link rel="stylesheet" href="dr_ui.css?v=' . $v('dr_ui.css') . '">';
     if (!$ds) {
         echo '<div class="dr-panel dr-panel-empty"><span class="dr-mode-tag">Discovery mode</span> No discovered routes for this summit yet. '
-           . 'Publish a trail discovery run that includes it (God Mode, <a href="discovered_publish.php">Publish discovered routes</a>).</div>';
+           . 'Publish a trail discovery run that includes it (Admin Mode, <a href="discovered_publish.php">Publish discovered routes</a>).</div>';
         return;
     }
     // The routes are drawn on the page's main map (dr_ui.js), which already shows the summit's own route in brown.
@@ -257,7 +257,7 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
         'lat' => (float)$summit['latitude'], 'lon' => (float)$summit['longitude'], 'units' => $units === 'metric' ? 'metric' : 'imperial',
         'pace' => (float)($current_group['pace_multiplier'] ?? 1.0), 'ownRoute' => $ownRoute,
         'usingDiscovered' => dr_is_discovered_gpx($gpx_data),
-        'godMode' => isGodMode(), 'public' => dr_public(),
+        'godMode' => isAdminMode(), 'public' => dr_public(),
     ];
     ?>
 <div class="dr-panel" id="dr-panel">
@@ -265,7 +265,7 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
     <div class="dr-title-row">
       <h3 class="dr-title">Possible routes</h3>
       <span class="dr-sub">Computer generated, not verified</span>
-      <?php if (!dr_public()): ?><span class="dr-mode-tag" title="Only God Mode sees this until the launch switch is turned on">Discovery mode</span><?php endif; ?>
+      <?php if (!dr_public()): ?><span class="dr-mode-tag" title="Only Admin Mode sees this until the launch switch is turned on">Discovery mode</span><?php endif; ?>
     </div>
     <div class="dr-summit-conf" id="dr-summit-conf"></div>
   </div>

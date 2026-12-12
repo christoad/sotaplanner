@@ -102,6 +102,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
 // ── AJAX: nominate one summit + check activation history ─────────────────────
 if (isset($_GET['action']) && $_GET['action'] === 'nominate_one') {
     header('Content-Type: application/json');
+    if (isCrossSiteRequest()) { http_response_code(403); echo json_encode(['error' => 'Please use SOTAplanner itself for this.']); exit; }
     $db            = getDbConnection();
     $current_group = getCurrentPlanningGroup($db);
     if (!$current_group) { echo json_encode(['error' => 'No active group']); exit; }
@@ -273,6 +274,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'nominate_one') {
 // Returns need_address=true if the dashboard has no address to calculate from.
 if (isset($_GET['action']) && $_GET['action'] === 'bulk_drive_times') {
     header('Content-Type: application/json');
+    if (isCrossSiteRequest()) { http_response_code(403); echo json_encode(['error' => 'Please use SOTAplanner itself for this.']); exit; }
     $db            = getDbConnection();
     $current_group = getCurrentPlanningGroup($db);
     if (!$current_group) { echo json_encode(['error' => 'No active group']); exit; }
@@ -334,6 +336,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'bulk_drive_times') {
 // Used when a bulk nomination finds no address to calculate travel time from.
 if (isset($_GET['action']) && $_GET['action'] === 'add_starting_point') {
     header('Content-Type: application/json');
+    if (isCrossSiteRequest()) { http_response_code(403); echo json_encode(['error' => 'Please use SOTAplanner itself for this.']); exit; }
     $db            = getDbConnection();
     $current_group = getCurrentPlanningGroup($db);
     if (!$current_group) { echo json_encode(['error' => 'No active group']); exit; }
@@ -693,7 +696,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Add Summits | SOTA Planner</title>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="assets/fonts/fonts.css" rel="stylesheet">
   <style>
     :root {
       --bg:            #F7F6F3;
@@ -701,8 +704,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
       --bg-3:          #E5E2DA;
       --ink:           #1C1B19;
       --ink-2:         #4A4844;
-      --ink-3:         #8C8A86;
-      --ink-4:         #B8B5B0;
+      --ink-3:         #6B6964;
+      --ink-4:         #73706B;
       --accent:        oklch(52% 0.13 50);
       --accent-2:      oklch(44% 0.13 50);
       --accent-bg:     oklch(96% 0.04 65);
@@ -878,6 +881,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
     .nom-btn-row { display: flex; gap: 0.5rem; align-items: center; }
     .nom-btn-row .nom-btn-main { flex: 1; width: auto; height: 40px; }
     .nom-btn-row .nom-btn-more { width: auto; height: 40px; padding: 0 1.75rem; }
+    /* Area tab: the summit list column beside the map is narrow, so the two
+       buttons always stack there ("Save 30 Summits to Dashboard" is too long
+       to sit beside "Save + Add more"). */
+    .nom-btn-row.nom-btn-stack { flex-direction: column; align-items: stretch; }
+    .nom-btn-row.nom-btn-stack .nom-btn-main, .nom-btn-row.nom-btn-stack .nom-btn-more { flex: none; width: 100%; padding: 0 1rem; }
     @media (max-width: 640px) {
       .nom-btn-row { flex-direction: column; align-items: stretch; }
       .nom-btn-row .nom-btn-main, .nom-btn-row .nom-btn-more { flex: none; width: 100%; padding: 0 1rem; }
@@ -1067,7 +1075,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
 
 <nav class="topbar">
   <a href="index.php" class="topbar-logo">
-    <span class="logo-mark"><img src="sota-planner-logo.svg" width="32" height="32" alt=""></span>
+    <span class="logo-mark"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""></span>
     <span>SOTAplanner</span>
   </a>
   <div class="topbar-divider"></div>
@@ -1091,8 +1099,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
         <path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <div class="user-dropdown">
-        <?php if (getCurrentCallsign() === 'KI6CR' || !empty($_SESSION['_god_mode_real_callsign'])): ?>
-          <a href="god_mode.php">God Mode</a>
+        <?php if (getCurrentCallsign() === 'KI6CR' || !empty($_SESSION['_admin_mode_real_callsign'])): ?>
+          <a href="admin_mode.php">Admin Mode</a>
         <?php endif; ?>
         <?= betaMenuLink() ?>
         <a href="user_settings.php">Settings</a>
@@ -1101,6 +1109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
     </div>
   </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <div class="page">
 
@@ -1190,7 +1199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
           <div>
             <label class="form-label">Radius</label>
             <div style="display:flex; align-items:center; gap:0.4rem;">
-              <input type="number" class="form-input" id="area_radius" value="25" min="1" max="300" style="width:72px;">
+              <input type="number" class="form-input" aria-label="Search radius" id="area_radius" value="25" min="1" max="300" style="width:72px;">
               <span style="font-size:0.875rem; color:var(--ink-3); white-space:nowrap;"><?= getUserUnits($db) === 'metric' ? 'km' : 'miles' ?></span>
             </div>
           </div>
@@ -1216,7 +1225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
           <div class="area-results-col">
             <div id="area_results">
               <div id="area_results_placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.75rem; padding:3rem 1.5rem; color:var(--ink-4); text-align:center; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg);">
-                <img src="sota-planner-logo.svg" width="48" height="48" alt="" style="opacity:0.25;">
+                <img src="sota-planner-logo.svg?v=20261208" width="48" height="48" alt="" style="opacity:0.25;">
                 <div style="font-size:0.9rem; font-weight:600; color:var(--ink-3);">Summit List</div>
                 <div style="font-size:0.8rem; color:var(--ink-4);">Search a location to see summits in the area</div>
               </div>
@@ -1277,12 +1286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
   </div>
 </div>
 
-<footer style="text-align:center; padding:2rem 1rem 1.5rem; color:var(--ink-4); font-size:0.78rem;">
-  SOTA Planner &nbsp;·&nbsp;
-  <a href="changelog.php" style="color:var(--ink-4); text-decoration:none;">v<?= APP_VERSION ?></a>
-  &nbsp;·&nbsp;
-  <a href="about.php#credits" style="color:var(--ink-4); text-decoration:none;">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com" style="color:var(--ink-4); text-decoration:none;">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <script>
 document.addEventListener('click', function(e) {
@@ -1773,7 +1777,7 @@ function resetSearchTab() {
 function resetAreaTab() {
     const loc = document.getElementById('area_location');
     loc.value = '';
-    document.getElementById('area_results').innerHTML = '<div id="area_results_placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.75rem; padding:3rem 1.5rem; color:var(--ink-4); text-align:center; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg);"><img src="sota-planner-logo.svg" width="48" height="48" alt="" style="opacity:0.25;"><div style="font-size:0.9rem; font-weight:600; color:var(--ink-3);">Summit List</div><div style="font-size:0.8rem; color:var(--ink-4);">Search a location to see summits in the area</div></div>';
+    document.getElementById('area_results').innerHTML = '<div id="area_results_placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.75rem; padding:3rem 1.5rem; color:var(--ink-4); text-align:center; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg);"><img src="sota-planner-logo.svg?v=20261208" width="48" height="48" alt="" style="opacity:0.25;"><div style="font-size:0.9rem; font-weight:600; color:var(--ink-3);">Summit List</div><div style="font-size:0.8rem; color:var(--ink-4);">Search a location to see summits in the area</div></div>';
     if (areaCircle) { areaCircle.setMap(null); areaCircle = null; }
     areaMarkers.forEach(function(m) { m.setMap(null); });
     areaMarkers = []; summitMarkerMap = {};
@@ -2095,7 +2099,7 @@ function renderAreaResults(data) {
     html += '<button type="button" onclick="areaSelectAll(false)" style="background:none; border:none; font-size:0.75rem; color:var(--ink-3); cursor:pointer; font-family:var(--font-sans); padding:0;">None</button>';
     html += '</div></div>';
 
-    html += '<div class="nom-btn-row" style="margin-bottom:0.75rem;">';
+    html += '<div class="nom-btn-row nom-btn-stack" style="margin-bottom:0.75rem;">';
     html += '<button type="button" class="btn btn-primary nom-btn-main" id="area_nominate_btn" onclick="submitAreaSelection(false)" style="height:40px;" disabled>Save 0 Summits to Dashboard</button>';
     html += '<button type="button" class="btn btn-primary nom-btn-more" id="area_nominate_more_btn" onclick="submitAreaSelection(true)" disabled>Save + Add more</button>';
     html += '</div>';

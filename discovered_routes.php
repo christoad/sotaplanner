@@ -1,13 +1,13 @@
 <?php
 /**
  * Discovered routes: the gated read and write endpoint behind the summit page panel (dr_ui.js).
- * Everything here answers only when the launch switch is on or the user is God Mode (dr_can_see()).
+ * Everything here answers only when the launch switch is on or the user is Admin Mode (dr_can_see()).
  *
  *   GET  ?ref=W6/CT-031&summit_id=N          routes, summit confidence, votes, mapped parking near the starts
  *   POST action=vote     ref, run, route, verdict (viable | not_viable | clear)
  *   POST action=use      summit_id, ref, run, route   (writes the dashboard's own GPX and fills in hike data)
  *   POST action=confirm  summit_id, ref, run, route   ("Looks right": clears "review required")
- *   GET  ?action=mode&on=0|1&back=URL         God Mode's Discovery mode switch, then back to the page
+ *   GET  ?action=mode&on=0|1&back=URL         Admin Mode's Discovery mode switch, then back to the page
  */
 require_once 'config.php';
 require_once 'summit_changelog_lib.php';
@@ -19,10 +19,10 @@ $callsign = getCurrentCallsign();
 $db = getDbConnection();
 $action = $_POST['action'] ?? $_GET['action'] ?? 'get';
 
-// Discovery mode switch (God Mode only): a plain link in the user chip menu.
+// Discovery mode switch (Admin Mode only): a plain link in the user chip menu.
 if ($action === 'mode') {
     session_write_close();
-    if (isGodMode()) dr_set_mode(($_GET['on'] ?? '') === '1');
+    if (isAdminMode()) dr_set_mode(($_GET['on'] ?? '') === '1');
     $back = (string)($_GET['back'] ?? 'index.php');
     // Only ever go back to a page of this site
     if (!preg_match('#^/[^/\\\\]#', $back) && !preg_match('#^[a-z_]+\.php#i', $back)) $back = 'index.php';
@@ -94,7 +94,7 @@ if ($action === 'get') {
         $pay['parking_error'] = $pkErr;
     }
     $pay['ok'] = true;
-    $pay['god'] = isGodMode();
+    $pay['god'] = isAdminMode();
     dr_out($pay);
 }
 

@@ -11,7 +11,7 @@ Chris's idea (2026-11-24). Trail discovery (BRouter, see `research/trail-discove
 
 ## 2. Hard rules that apply
 
-- **Nothing discovered is visible to the public before Four Days in May 2027.** Everything sits behind a launch switch in `app_settings` (`discovered_routes_public`, off). Before launch only God Mode sees it (beta testers only if Chris says so: they are outside users, so ask first).
+- **Nothing discovered is visible to the public before Four Days in May 2027.** Everything sits behind a launch switch in `app_settings` (`discovered_routes_public`, off). Before launch only Admin Mode sees it (beta testers only if Chris says so: they are outside users, so ask first).
 - Global scope only; no country-specific data.
 - Credit OpenStreetMap contributors (ODbL) wherever routes, parking or trailheads are shown. Routing by BRouter.
 - Copy says "Starting Point", "Travel Time", "Dashboard". No emoji; inline SVG icons. No " — " in any text.
@@ -24,8 +24,8 @@ Today each test run already saves all candidates per summit in `/home/chrisr069/
 
 - **`discovered_routes`**: one row per route. `sota_ref`, `route_no`, `run_id`, `start_lat`, `start_lon`, `start_kind` (paved, dirt, lot, trailhead), `start_name`, `dist_m`, `gain_m`, `time_min`, `confidence`, `rank_shown` (1 to 3, null when not in the top 3), `has_closed_fallback`, `file` (shape), `created_at`.
 - **`discovered_summits`**: one row per summit. `sota_ref` (PK), `run_id`, `summit_conf`, `band`, `n_routes`, `status` (found, none), `searched_at`, `settings_json`.
-- **Route shapes** stay as gzip files outside the web roots (e.g. `sota_discovered/published/<REF>.json.gz`), served through a PHP endpoint that checks the launch switch or God Mode.
-- **Publishing**: a God Mode action or CLI script copies a finished run into these tables ("publish run N"). A later run for the same summit replaces it; keep the old file for history.
+- **Route shapes** stay as gzip files outside the web roots (e.g. `sota_discovered/published/<REF>.json.gz`), served through a PHP endpoint that checks the launch switch or Admin Mode.
+- **Publishing**: a Admin Mode action or CLI script copies a finished run into these tables ("publish run N"). A later run for the same summit replaces it; keep the old file for history.
 - **`discovered_route_votes`**: `sota_ref`, `route_no`, `callsign`, `planning_group_id`, `verdict` (viable, not_viable, used), `created_at`. This is the ground truth that refits the confidence score (Chris's plan: every user confirmation counts).
 
 ## 4. Summit page flow (proposal)
@@ -47,16 +47,16 @@ Recalibrated on runs 11 to 14: high (70+) is right 80% of the time overall (95 t
 
 ## 6. Build order (suggested)
 
-1. Migration for the 3 tables, publish script, read endpoint gated by God Mode / launch switch.
-2. Summit page panel with map, cards, votes and "Use this route" (God Mode only).
+1. Migration for the 3 tables, publish script, read endpoint gated by Admin Mode / launch switch.
+2. Summit page panel with map, cards, votes and "Use this route" (Admin Mode only).
 3. "Find more options" (on-demand discovery with limits).
 4. "Edit or create my own" placeholder, then the real hook once the GPX editor exists.
-5. God Mode view of votes; feed votes into the refit script.
+5. Admin Mode view of votes; feed votes into the refit script.
 
 ## 7. Chris's answers (2026-11-24)
 
 - **Three levels** (High 70+, Medium 40 to 69, Low under 40), not two.
-- **Incubate on its own, God Mode only** (no beta testers). Chris wants to keep developing the summit page without this feature in the way. Chosen design: a plug-in panel plus a God Mode **"Discovery mode"** switch (user chip menu on the summit page, remembered per callsign in `app_settings` as `discovery_mode_<CALLSIGN>`). Switch off = the summit page is exactly as before, even for God Mode. A full clone of `summit_detail.php` was rejected (two 3,600-line copies drift apart).
+- **Incubate on its own, Admin Mode only** (no beta testers). Chris wants to keep developing the summit page without this feature in the way. Chosen design: a plug-in panel plus a Admin Mode **"Discovery mode"** switch (user chip menu on the summit page, remembered per callsign in `app_settings` as `discovery_mode_<CALLSIGN>`). Switch off = the summit page is exactly as before, even for Admin Mode. A full clone of `summit_detail.php` was rejected (two 3,600-line copies drift apart).
 - **"Use this route" fills in the hike data straight away**; the panel shows "Review required" until someone clicks "Looks right".
 - **No daily limit decided.** Chris's goal: run discovery on every summit without hike data before Four Days in May, so users normally never call BRouter. "Find more options" (step 3) is for the leftovers; settle its limit when building it.
 
@@ -64,11 +64,11 @@ Recalibrated on runs 11 to 14: high (70+) is right 80% of the time overall (95 t
 
 - **Tables** (`db_migrate_discovered.php`, run 2026-11-24 after a database backup, deleted from the server): `discovered_summits`, `discovered_routes` (every candidate, `rank_shown` 1 to 3 for the shown ones), `discovered_route_votes` (`verdict` viable / not_viable / used / confirmed, with `run_id` + `route_no` + start point so votes survive a republish). Launch switch `discovered_routes_public` created as `0`.
 - **`discovered_routes_lib.php`**: switches (`dr_public`, `dr_can_see`, `dr_mode_on`, `dr_panel_on`, `dr_menu_link`), own run file reader (never edits trail discovery), `dr_publish_run()`, `dr_render_panel()`, `dr_summit_payload()`, `dr_votes()`, `dr_route_gpx()`.
-- **`discovered_publish.php`**: God Mode page listing trail discovery runs with "Publish run N"; also CLI `php discovered_publish.php --run=N` for big runs. Writes slim copies to `sota_discovered/published/<REF>.json.gz` (about 14 KB per summit). Runs 11 to 14 published (457 summits, 4,905 routes).
-- **`discovered_routes.php`**: gated endpoint (God Mode or launch switch): GET routes + votes + mapped parking within 600 m of each start; POST vote / use / confirm (use and confirm need the summit on the current dashboard); `?action=mode` switch.
-- **Panel** (`dr_ui.js`, `dr_ui.css`): since 2026-11-24 (Chris: no separate map) the routes are drawn on the summit page's main map (`window.summitMap`, set right after the map is created in `summit_detail.php`), so the Street / Topo / Satellite buttons, expand and every other map layer still work: 3 colored routes (purple, blue, green, chosen to stand apart from the brown community track), numbered starts, dashed gate-closed fallback with square marker, dashed off-trail finish, P / T parking and trailheads. Hovering a card or a route line highlights that route (thicker, full color) and fades the others and the brown track, like Multi-Activate; clicking a card zooms the map to that route and keeps it highlighted. 3 cards (start, round trip distance, climb, hike time with the dashboard's pace, warnings, level, "Why this score" for God Mode), Looks viable / Not viable toggles with counts, Use this route with an inline confirm. "Find more options" and "Edit or create my own" are shown disabled.
+- **`discovered_publish.php`**: Admin Mode page listing trail discovery runs with "Publish run N"; also CLI `php discovered_publish.php --run=N` for big runs. Writes slim copies to `sota_discovered/published/<REF>.json.gz` (about 14 KB per summit). Runs 11 to 14 published (457 summits, 4,905 routes).
+- **`discovered_routes.php`**: gated endpoint (Admin Mode or launch switch): GET routes + votes + mapped parking within 600 m of each start; POST vote / use / confirm (use and confirm need the summit on the current dashboard); `?action=mode` switch.
+- **Panel** (`dr_ui.js`, `dr_ui.css`): since 2026-11-24 (Chris: no separate map) the routes are drawn on the summit page's main map (`window.summitMap`, set right after the map is created in `summit_detail.php`), so the Street / Topo / Satellite buttons, expand and every other map layer still work: 3 colored routes (purple, blue, green, chosen to stand apart from the brown community track), numbered starts, dashed gate-closed fallback with square marker, dashed off-trail finish, P / T parking and trailheads. Hovering a card or a route line highlights that route (thicker, full color) and fades the others and the brown track, like Multi-Activate; clicking a card zooms the map to that route and keeps it highlighted. 3 cards (start, round trip distance, climb, hike time with the dashboard's pace, warnings, level, "Why this score" for Admin Mode), Looks viable / Not viable toggles with counts, Use this route with an inline confirm. "Find more options" and "Edit or create my own" are shown disabled.
 - **Summit page hooks** (3 lines in `summit_detail.php`): the `require_once`, `dr_menu_link()` in the user chip, `dr_render_panel()` just above the map.
 - **"Use this route"**: writes `gpx_files/disc_<summit>_grp<group>_<time>.gpx` (route only, ascent, summit point appended for an off-trail finish), replaces the dashboard's `gpx_tracks` row (an older discovered file is deleted; uploads and library files are never deleted), sets starting point, round trip distance and climb, `gpx_source = 'discovered'`, records a `used` vote, logs to the summit change history.
-- **Beta Features page (Chris, 2026-11-24):** listed under "Coming next" in `beta_features_list.php` as "Suggested routes for summits with no track" (a preview text only; the feature itself stays God Mode only).
+- **Beta Features page (Chris, 2026-11-24):** listed under "Coming next" in `beta_features_list.php` as "Suggested routes for summits with no track" (a preview text only; the feature itself stays Admin Mode only).
 - **Start next to a mapped lot (Chris, 2026-11-24, Waterman W6/CT-012 route 3):** the start was the picnic area at the end of a dirt track, while the mapped lot "FEE AREA" 206 m away is where the community track starts. Cause: trail discovery's dedupe merges the lot route into the slightly quicker picnic area route ("cause (c)" in the trail discovery handoff). Fixed by DEV-A on `brouter-paths` (2026-11-24, not yet on production): a mapped lot within 400 m of a quicker start whose walk joins it now becomes that start. Saved runs 11 to 16 need a re-search (not a rescore); Republished 2026-11-24 from the fresh runs 17 (W6/CT) and 18 (W4C/WM); Waterman now shows "Parking: FEE AREA" as Route 2, about 26 m from the community start. Published now: runs 17, 18, 13 (GM/SS), 14 (OE/TI). Meanwhile the card says "Mapped parking (name) N m from this starting point, not on the route" (`near_lot`, any unrestricted lot or trailhead 40 to 500 m from a road start).
-- After launch the panel is meant only for summits with no hike data of their own; in Discovery mode God Mode sees it on every published summit (the test summits all have community tracks).
+- After launch the panel is meant only for summits with no hike data of their own; in Discovery mode Admin Mode sees it on every published summit (the test summits all have community tracks).

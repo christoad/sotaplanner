@@ -1,10 +1,10 @@
 <?php
 /**
- * God Mode: publish a trail discovery run, so its summits get the "Possible routes" panel on the summit page.
- * Nothing becomes public: the panel is God Mode only (Discovery mode) until the launch switch
+ * Admin Mode: publish a trail discovery run, so its summits get the "Possible routes" panel on the summit page.
+ * Nothing becomes public: the panel is Admin Mode only (Discovery mode) until the launch switch
  * 'discovered_routes_public' is turned on at Four Days in May 2027. This page only shows the switch, never changes it.
  *
- * Browser: discovered_publish.php (God Mode). CLI, for big runs: php discovered_publish.php --run=N
+ * Browser: discovered_publish.php (Admin Mode). CLI, for big runs: php discovered_publish.php --run=N
  */
 require_once 'config.php';
 require_once 'discovered_routes_lib.php';
@@ -21,7 +21,7 @@ if (PHP_SAPI === 'cli') {
 
 session_start();
 requireLogin();
-if (!isGodMode()) { header('Location: index.php'); exit; }
+if (!isAdminMode()) { header('Location: index.php'); exit; }
 $db = getDbConnection();
 @set_time_limit(600);
 
@@ -107,7 +107,7 @@ td { padding:0.45rem 0.5rem; border-bottom:1px solid var(--bg-2); vertical-align
 <body>
 <nav class="topbar">
   <a href="index.php" class="topbar-logo"><img src="sota-planner-logo.svg" width="32" height="32" alt=""><span>SOTAplanner</span></a>
-  <div class="topbar-nav"><a href="god_mode.php">God Mode</a><a href="trail_discovery.php">Trail Discovery</a></div>
+  <div class="topbar-nav"><a href="admin_mode.php">Admin Mode</a><a href="trail_discovery.php">Trail Discovery</a></div>
 </nav>
 <div class="page">
   <h1>Publish discovered routes</h1>
@@ -116,7 +116,7 @@ td { padding:0.45rem 0.5rem; border-bottom:1px solid var(--bg-2); vertical-align
 
   <div class="msg msg-info">
     Launch switch <span class="mono">discovered_routes_public</span>: <strong><?= $public ? 'ON (everyone sees discovered routes)' : 'Off' ?></strong>.
-    <?php if (!$public): ?>Only God Mode sees the panel, and only while "Discovery mode" is on (user menu on a summit page). It is turned on at Four Days in May 2027.<?php endif; ?>
+    <?php if (!$public): ?>Only Admin Mode sees the panel, and only while "Discovery mode" is on (user menu on a summit page). It is turned on at Four Days in May 2027.<?php endif; ?>
   </div>
 
   <?php if (!$tablesOk): ?>

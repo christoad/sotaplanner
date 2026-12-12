@@ -1,14 +1,15 @@
 <?php
 require_once 'config.php';
 
+require_once 'invite_lib.php';
 $db = getDbConnection();
 
-if (!isset($_GET['id'])) {
-    http_response_code(400);
-    die('Missing id parameter.');
+// Same link rules as the invite page (private ?t= token, old ?id= links until the date)
+$pa_id = invite_resolve($db, 'activation_ics.php');
+if (is_array($pa_id)) {
+    http_response_code(404);
+    die($pa_id['error'] === 'replaced' ? 'This calendar link has been replaced. Ask the organizer for the new invite link.' : 'Invitation not found.');
 }
-
-$pa_id = (int)$_GET['id'];
 
 $stmt = $db->prepare("
     SELECT pa.id as pa_id, pa.planned_date, pa.hike_start_time,
@@ -99,9 +100,7 @@ if ($pa['travel_notes']) {
     $desc_lines[] = 'Hike Notes: ' . $pa['travel_notes'];
 }
 $desc_lines[] = '';
-$invite_url = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http')
-    . '://' . $_SERVER['HTTP_HOST']
-    . '/activation_invite.php?id=' . $pa_id;
+$invite_url = invite_url($db, $pa_id);
 $desc_lines[] = 'Invitation page: ' . $invite_url;
 
 // ICS text fold helper — lines must be ≤75 octets, continuation lines start with a space

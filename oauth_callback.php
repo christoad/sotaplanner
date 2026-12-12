@@ -187,7 +187,8 @@ if (isset($_GET['code'])) {
         die("<pre>DEBUG: Login would succeed for callsign: $callsign\nClick <a href='index.php'>here</a> to skip debug and continue normally (disable SOTA_SSO_DEBUG first).</pre>");
     }
 
-    // Store in session
+    // Store in session, under a fresh session ID (so an ID planted before sign-in is useless)
+    session_regenerate_id(true);
     $_SESSION['sota_callsign']              = $callsign;
     $_SESSION['sota_login_type']            = 'sota_oauth';
     $_SESSION['sota_access_token']          = $tokens['access_token'];
@@ -238,7 +239,7 @@ if (isset($_GET['code'])) {
         exit;
     }
 
-    // Demo mode (God Mode switch): run KI6CR through the new-user wizard
+    // Demo mode (Admin Mode switch): run KI6CR through the new-user wizard
     if (isDemoOnboarding($db, $callsign)) {
         unset($_SESSION['demo_onboarding_active']);
         header('Location: onboarding.php');

@@ -1,9 +1,11 @@
 <?php
-define('APP_VERSION', '2026.11');
+define('APP_VERSION', '2026.12');
 
-// Enable error reporting for debugging
+// Errors: shown on staging/dev and in CLI (cron logs), never shown to visitors on the live site,
+// where they could reveal server paths and internals. They still go to the PHP error log there.
 error_reporting(E_ALL);
-ini_set('display_errors', 1);
+ini_set('display_errors', (PHP_SAPI !== 'cli' && isProductionSite()) ? 0 : 1);
+ini_set('log_errors', 1);
 
 // Configure session for Safari/iOS compatibility
 // Must be called BEFORE session_start()
@@ -554,6 +556,61 @@ function isProductionSite() {
 
 // ── Authentication helpers ─────────────────────────────────────────────────
 
+/** True when the signed-in user may see and change this summit row: they own or belong to the
+ *  summit's dashboard, or they are in Admin Mode. $summit is a summits row (needs
+ *  planning_group_id) or a summit id. Every page that takes a summit id from the request must
+ *  check this before reading or changing the summit (IDs are sequential and easy to guess). */
+function userCanAccessSummit($db, $summit) {
+    if (isAdminMode()) return true;
+    $cs = getCurrentCallsign();
+    if (!$cs) return false;
+    if (!is_array($summit)) {
+        $st = $db->prepare("SELECT planning_group_id FROM summits WHERE id = ?");
+        $st->execute([(int)$summit]);
+        $summit = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$summit) return false;
+    }
+    $st = $db->prepare("
+        SELECT 1 FROM planning_groups pg
+        LEFT JOIN planning_group_members pgm ON pgm.planning_group_id = pg.id AND pgm.callsign = ?
+        WHERE pg.id = ? AND (pg.owner_callsign = ? OR pgm.callsign IS NOT NULL)
+        LIMIT 1
+    ");
+    $st->execute([$cs, (int)($summit['planning_group_id'] ?? 0), $cs]);
+    return (bool)$st->fetchColumn();
+}
+
+/** Clean a web address a user typed before saving it: only http(s) links are kept, a bare
+ *  "www.example.com/..." gets https:// added, anything else (javascript:, data:, ...) becomes null. */
+function cleanUserUrl($url) {
+    $url = trim((string)$url);
+    if ($url === '') return null;
+    if (preg_match('#^https?://#i', $url)) return $url;
+    if (!preg_match('#^[a-z][a-z0-9+.-]*:#i', $url)) return 'https://' . ltrim($url, '/');
+    return null;
+}
+
+/** Escaped value for an href attribute holding a user-supplied link. Returns '#' for anything
+ *  that is not an http(s) address, so an old saved "javascript:" link can never run. */
+function safeHref($url) {
+    $url = cleanUserUrl($url);
+    return $url !== null ? htmlspecialchars($url, ENT_QUOTES) : '#';
+}
+/** True when the browser says this request came from another website (a link or redirect
+ *  on someone else's page). Actions that change data from a plain link must refuse those,
+ *  so another site cannot make a signed-in user's browser add or change things.
+ *  Typed addresses, bookmarks and our own pages are never refused. */
+function isCrossSiteRequest() {
+    $site = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? '';
+    if ($site !== '') return $site === 'cross-site';
+    $ref = $_SERVER['HTTP_REFERER'] ?? '';
+    if ($ref === '') return false;
+    $ref_host = strtolower((string)parse_url($ref, PHP_URL_HOST));
+    $our_host = strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
+    $base = fn($h) => preg_replace('/^www\./', '', $h);
+    return $ref_host !== '' && $base($ref_host) !== $base($our_host);
+}
+
 /** Redirect to login if no authenticated callsign in session. */
 function requireLogin() {
     if (!isset($_SESSION['sota_callsign'])) {
@@ -565,13 +622,13 @@ function requireLogin() {
 }
 
 /** Note that the signed-in user was active today (one row per callsign per day, used by the
- *  God Mode returning-users dashboard). Runs at most once per session per day, and never
+ *  Admin Mode returning-users dashboard). Runs at most once per session per day, and never
  *  while KI6CR is impersonating someone. */
 function recordDailyVisit() {
     $today = date('Y-m-d');
     if (($_SESSION['_visit_logged'] ?? '') === $today) return;
     $_SESSION['_visit_logged'] = $today;
-    if (!empty($_SESSION['_god_mode_real_callsign'])) return;
+    if (!empty($_SESSION['_admin_mode_real_callsign'])) return;
     try {
         getDbConnection()->prepare("INSERT IGNORE INTO user_visits (callsign, visit_date) VALUES (?, ?)")
             ->execute([$_SESSION['sota_callsign'], $today]);
@@ -583,12 +640,12 @@ function getCurrentCallsign() {
     return $_SESSION['sota_callsign'] ?? null;
 }
 
-/** True if the current user has admin/god-mode access to all groups. */
-function isGodMode() {
+/** True if the current user has Admin Mode access to all groups. */
+function isAdminMode() {
     return getCurrentCallsign() === 'KI6CR';
 }
 
-/** Podcast/demo helper: when God Mode's "Demo onboarding" switch is on, KI6CR is
+/** Podcast/demo helper: when Admin Mode's "Demo onboarding" switch is on, KI6CR is
  *  walked through the first-time-user onboarding wizard on every login. */
 function isDemoOnboarding($db, $callsign = null) {
     $callsign = $callsign ?? getCurrentCallsign();
@@ -1224,14 +1281,19 @@ function logActivity($db, $event_type, $subject = '', $detail = '', $group_name 
         ")->execute([$callsign, $login_type, $event_type,
                      substr($subject, 0, 255), substr($detail, 0, 255),
                      substr($group_name, 0, 255), $ip]);
+        // Privacy policy promise: IP addresses are kept for 90 days, then cleared (the event stays).
+        // Done now and then here instead of in a cron so every copy of the site keeps to it.
+        if (mt_rand(1, 50) === 1) {
+            $db->exec("UPDATE activity_log SET ip_address = NULL WHERE ip_address IS NOT NULL AND event_time < NOW() - INTERVAL 90 DAY");
+        }
     } catch (PDOException $e) { /* table may not exist yet, run db_migrate.php */ }
 
-    // Flat log file outside web root, never truncated, survives DB resets
+    // Flat log file outside web root, survives DB resets. No IP address here (it is never trimmed).
     $log_path = dirname(__DIR__) . '/logs/sotaplanner_activity.log';
     @mkdir(dirname($log_path), 0750, true);
     @file_put_contents(
         $log_path,
-        implode("\t", [date('Y-m-d H:i:s'), $callsign, $login_type, $event_type, $subject, $detail, $group_name, $ip]) . "\n",
+        implode("\t", [date('Y-m-d H:i:s'), $callsign, $login_type, $event_type, $subject, $detail, $group_name]) . "\n",
         FILE_APPEND | LOCK_EX
     );
 }
@@ -1298,5 +1360,8 @@ function format_time_duration($seconds) {
     return $minutes . 'm';
 }
 
-// Beta tester list (God Mode) and the BETA tag on the user chip
+// Beta tester list (Admin Mode) and the BETA tag on the user chip
 require_once __DIR__ . "/beta_lib.php";
+
+// Shared footer: safety note, legal links, accessibility helpers (site_footer())
+require_once __DIR__ . "/site_footer.php";

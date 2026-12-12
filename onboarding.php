@@ -10,7 +10,7 @@ $callsign = getCurrentCallsign();
 
 $error = '';
 
-// Demo mode (God Mode switch, KI6CR only): behave as if this were a brand-new user.
+// Demo mode (Admin Mode switch, KI6CR only): behave as if this were a brand-new user.
 // The session is reset once per login so the wizard starts at step 1, and any
 // dashboard created here is a real, separate one; existing dashboards are untouched.
 $demo = isDemoOnboarding($db, $callsign);
@@ -273,7 +273,7 @@ if ($pending_any) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Get Started | SOTA Planner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>
 :root {
     --bg:            #F7F6F3;
@@ -281,8 +281,8 @@ if ($pending_any) {
     --bg-3:          #E5E2DA;
     --ink:           #1C1B19;
     --ink-2:         #4A4844;
-    --ink-3:         #8C8A86;
-    --ink-4:         #B8B5B0;
+    --ink-3:         #6B6964;
+    --ink-4:         #73706B;
     --accent:        oklch(52% 0.13 50);
     --accent-2:      oklch(44% 0.13 50);
     --accent-bg:     oklch(96% 0.04 65);
@@ -639,7 +639,7 @@ window.addEventListener('pageshow', snapTopAndFocus);
 <!-- Top strip with logo -->
 <div class="top-strip">
     <a href="index.php" class="logo-link">
-        <img src="sota-planner-logo.svg" width="28" height="28" alt="">
+        <img src="sota-planner-logo.svg?v=20261208" width="28" height="28" alt="">
         <span>SOTAplanner</span>
     </a>
     <span class="user-note"><?= htmlspecialchars($callsign) ?></span>
@@ -1002,5 +1002,6 @@ window.addEventListener('pageshow', snapTopAndFocus);
 
 </div>
 
+<?php site_footer(); ?>
 </body>
 </html>

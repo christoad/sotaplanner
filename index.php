@@ -621,7 +621,7 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
     ?>
     <tr class="<?= trim($row_class) ?>" data-summit-id="<?= $summit['id'] ?>" onclick="<?= $onclick ?>"<?= $row_attrs ?>>
         <td class="td-select" onclick="event.stopPropagation()">
-            <input type="checkbox" class="row-select" data-id="<?= $summit['id'] ?>" onchange="toggleRowSelect(<?= $summit['id'] ?>, this.checked)">
+            <input type="checkbox" class="row-select" aria-label="Select <?= htmlspecialchars($summit['name'] ?? 'summit') ?>" data-id="<?= $summit['id'] ?>" onchange="toggleRowSelect(<?= $summit['id'] ?>, this.checked)">
         </td>
         <td class="td-main" onclick="event.stopPropagation()">
             <a href="summit_detail.php?id=<?= $summit['id'] ?>&group=<?= $current_group['id'] ?>" style="text-decoration:none">
@@ -786,8 +786,8 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOTAplanner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
     <style>
     /* === Alpine Precision Design System === */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -799,8 +799,8 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
       --bg-3:          #E5E2DA;
       --ink:           #1C1B19;
       --ink-2:         #4A4844;
-      --ink-3:         #8C8A86;
-      --ink-4:         #B8B5B0;
+      --ink-3:         #6B6964;
+      --ink-4:         #73706B;
       --accent:        oklch(52% 0.13 50);
       --accent-2:      oklch(44% 0.13 50);
       --accent-bg:     oklch(96% 0.04 65);
@@ -1069,7 +1069,6 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
     .toolbar-right.floating .trash-btn.armed {
       box-shadow: var(--shadow-md);
     }
-    @media (max-width: 768px) { .toolbar-right.floating { display: none !important; } }
 
     /* ── Filter pills ── */
     .filter-row {
@@ -1406,9 +1405,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
       .topbar-nav { display: none; }
       .hamburger-menu { display: block; }
       .topbar-context { flex-wrap: nowrap; gap: 6px; }
-      .topbar-addr { display: none; }
       .select-inline { max-width: 140px; }
-      #btn-trash, #btn-multi, #btn-cancel-select, #bulk-select-info { display: none !important; }
 
       .table-wrap { border: none; background: transparent; box-shadow: none; overflow: visible; }
       .data-table thead { display: none; }
@@ -1605,21 +1602,132 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
     .dash-tip-time { font-size: 0.8rem; font-weight: 700; color: var(--accent); }
     .dash-tip-breakdown { font-size: 0.7rem; color: var(--ink-3); margin-top: 3px; display: flex; align-items: center; gap: 5px; }
     .dash-tip-dot { color: var(--ink-4); }
+
+    /* ── Phone layout (2026-12-09) ──────────────────────────────────────────
+       Desktop is untouched: the Filters button is hidden and .toolbar-extras is
+       display:contents, so its children sit in the toolbar row exactly as before.
+       On phones: one-row top bar that scrolls away, full-width Dashboard / From
+       pickers, a compact toolbar (List/Map, Filters, Multi-Activate) with the
+       filters folded behind the Filters button, and select mode on the cards with
+       a bar fixed at the bottom of the screen. Text fields are 16px so iPhone
+       Safari does not zoom in when one is tapped. */
+    .filters-toggle { display: none; }
+    .toolbar-extras { display: contents; }
+    .filters-count {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 18px; height: 18px; padding: 0 5px; border-radius: 100px;
+      background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 700;
+    }
+    @media (max-width: 768px) {
+      .page { padding: var(--sp-3) var(--sp-3) var(--sp-6); }
+
+      /* Top bar */
+      .topbar { position: static; padding: var(--sp-2) var(--sp-3); row-gap: var(--sp-2); }
+      .topbar-logo { gap: var(--sp-2); }
+      .topbar-right { gap: var(--sp-2); }
+      .topbar-right > .topbar-divider { display: none; }
+      .topbar-add { order: 1; width: 40px; height: 40px; padding: 0; font-size: 1.35rem; font-weight: 400; }
+      .topbar-add-text { display: none; }
+      .user-chip { order: 2; min-height: 40px; }
+      .hamburger-menu { order: 3; }
+      .hamburger-btn { width: 40px; height: 40px; }
+      .topbar-context {
+        display: flex; flex-direction: column; align-items: stretch;
+        gap: var(--sp-2); padding: var(--sp-2) 0 var(--sp-1);
+      }
+      .topbar-addr { display: block; }
+      .topbar-context .ctx-sep { display: none; }
+      .topbar-context .ctx-group { width: 100%; gap: var(--sp-2); }
+      .topbar-context .ctx-label { width: 4.6rem; flex-shrink: 0; font-size: 0.8rem; }
+      .topbar-context .select-inline { flex: 1; min-width: 0; max-width: none; height: 40px; }
+      .topbar-context .star-btn { width: 40px; height: 40px; flex-shrink: 0; font-size: 1.1rem; }
+
+      /* Toolbar: List/Map + Filters on one line, Multi-Activate under it */
+      .toolbar { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-3); }
+      .toolbar > .toolbar-row:not(.toolbar-filters) { display: contents; }
+      .toolbar-row + .toolbar-row { margin-top: 0; padding-top: 0; border-top: none; }
+      .toolbar-sep, .filter-sep, .toolbar-filters > .toolbar-label:first-child { display: none; }
+      .view-toggle-group { order: 1; flex: 1; }
+      .view-toggle-btn { flex: 1; justify-content: center; height: 40px; font-size: 0.875rem; }
+      .filters-toggle {
+        order: 2; display: inline-flex; align-items: center; gap: 6px;
+        height: 40px; padding: 0 var(--sp-4); border-radius: var(--r-md);
+        border: 1px solid var(--border-2); background: var(--surface); color: var(--ink-2);
+        font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; cursor: pointer;
+      }
+      .toolbar.filters-open .filters-toggle { background: var(--ink); border-color: var(--ink); color: #fff; }
+      .toolbar-right:not(.floating) { order: 3; width: 100%; margin-left: 0; justify-content: stretch; }
+      .toolbar-right:not(.floating) .multi-btn { flex: 1; justify-content: center; height: 40px; font-size: 0.875rem; }
+      .toolbar-right:not(.floating) .trash-btn { width: 40px; height: 40px; }
+
+      /* The folded part: filter pills, points, then Unique / Activation / Recalculate */
+      .toolbar-filters, .toolbar-extras { display: none; order: 4; width: 100%; }
+      .toolbar.filters-open .toolbar-filters {
+        display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3);
+        border-top: 1px solid var(--border); padding-top: var(--sp-3); margin-top: var(--sp-1);
+      }
+      .toolbar.filters-open .toolbar-extras {
+        order: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2);
+        border-top: 1px solid var(--border); padding-top: var(--sp-3);
+      }
+      .toolbar-filters .filter-row { gap: var(--sp-2); }
+      .filter-pill { height: 36px; padding: 0 var(--sp-4); font-size: 0.85rem; }
+      .unique-toggle { height: 36px; font-size: 0.85rem; }
+      .toolbar-extras .btn-sm { height: 36px; }
+      .select-inline, .number-input-sm, .dash-search-mobile .dash-search-input { font-size: 16px; }
+      .number-input-sm { width: 68px; height: 36px; }
+      .toolbar-filters .select-inline { height: 36px; }
+
+      /* Select mode on the cards: tick box down the left edge, tap anywhere on a summit to tick it */
+      #dashboard-table.select-mode tbody tr { position: relative; padding-left: 48px; }
+      #dashboard-table.select-mode td.td-select {
+        display: flex; align-items: center; justify-content: center;
+        position: absolute; left: 0; top: 0; bottom: 0; width: 48px;
+      }
+      #dashboard-table.select-mode td.td-select input { width: 22px; height: 22px; accent-color: var(--green); }
+      #dashboard-table.select-mode tbody tr:has(td.td-select input:checked) { box-shadow: 0 0 0 2px var(--green); }
+      #dashboard-table.select-mode .td-main { pointer-events: none; }
+      #dashboard-table.select-mode tr.multi-summary-row,
+      #dashboard-table.select-mode tr.multi-nested-row { pointer-events: none; }
+      #dashboard-table.select-mode tr.multi-summary-row td.td-select,
+      #dashboard-table.select-mode tr.multi-nested-row td.td-select,
+      #dashboard-table.select-mode .multi-expand-btn { pointer-events: auto; }
+      #dashboard-table.mode-multi tr.multi-summary-row td.td-select { visibility: hidden; }
+      #dashboard-table.mode-multi tr.multi-summary-row { opacity: 0.45; }
+      /* Long names wrap instead of pushing the time off the card */
+      .data-table tbody tr { grid-template-columns: minmax(0, 1fr) auto; }
+      .td-main, .td-main .summit-name { min-width: 0; overflow-wrap: anywhere; }
+
+      /* Select bar fixed to the bottom of the screen, within thumb reach */
+      .toolbar-right.floating {
+        position: fixed; top: auto; left: var(--sp-3); right: var(--sp-3);
+        bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
+        width: auto; margin: 0; z-index: 1500;
+        flex-wrap: wrap; justify-content: center; gap: var(--sp-2);
+        border-radius: var(--r-xl); padding: var(--sp-3);
+      }
+      .toolbar-right.floating .bulk-select-info { width: 100%; text-align: center; white-space: normal; font-size: 0.85rem; }
+      .toolbar-right.floating .multi-btn { flex: 1; justify-content: center; height: 44px; font-size: 0.9rem; }
+      .toolbar-right.floating .trash-btn { flex: 1; height: 44px; gap: 6px; }
+      .toolbar-right.floating .trash-btn::after { content: 'Delete'; font-family: var(--font-sans); font-size: 0.9rem; font-weight: 500; }
+      .toolbar-right.floating #btn-cancel-select { height: 44px; padding: 0 var(--sp-5); }
+      #select-bar-scroll-region:has(> .toolbar-right.floating) { padding-bottom: 130px; }
+    }
     </style>
 </head>
 <body>
 
-<?php if (!empty($_SESSION['_god_mode_real_callsign'])): ?>
+<?php if (!empty($_SESSION['_admin_mode_real_callsign'])): ?>
 <style>.topbar { top: 36px !important; }</style>
 <div style="position:sticky; top:0; z-index:300; height:36px; box-sizing:border-box; background:oklch(52% 0.16 22); color:#fff; text-align:center; padding:0 1rem; font-size:0.82rem; font-weight:600; display:flex; align-items:center; justify-content:center; gap:1rem;">
     ⚠️ Impersonating <strong><?= htmlspecialchars($_SESSION['sota_callsign'] ?? '') ?></strong>
-    <a href="god_mode.php" style="color:#fff; background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.4); padding:0.2rem 0.75rem; border-radius:4px; font-size:0.78rem; text-decoration:none;">Return to God Mode</a>
+    <a href="admin_mode.php" style="color:#fff; background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.4); padding:0.2rem 0.75rem; border-radius:4px; font-size:0.78rem; text-decoration:none;">Return to Admin Mode</a>
 </div>
 <?php endif; ?>
 <nav class="topbar">
     <a href="index.php" class="topbar-logo">
         <span class="logo-mark">
-            <img src="sota-planner-logo.svg" width="32" height="32" alt="">
+            <img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt="">
         </span>
         <span>SOTAplanner</span>
     </a>
@@ -1629,7 +1737,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
         <div class="ctx-group">
             <span class="ctx-label">Dashboard</span>
             <form method="POST" style="display:contents">
-                <select name="planning_group_id" class="select-inline" onchange="this.form.submit()">
+                <select name="planning_group_id" aria-label="Dashboard" class="select-inline" onchange="this.form.submit()">
                     <?php foreach ($all_groups as $group): ?>
                         <option value="<?= $group['id'] ?>" <?= ($current_group && $current_group['id'] == $group['id']) ? 'selected' : '' ?>>
                             <?= htmlspecialchars($group['name']) ?>
@@ -1653,7 +1761,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             <div class="ctx-group">
             <span class="ctx-label">From</span>
             <form method="POST" style="display:contents">
-                <select name="address_id" class="select-inline"
+                <select name="address_id" aria-label="Starting address" class="select-inline"
                         data-current="<?= $selected_address ? (int)$selected_address['id'] : '' ?>"
                         onchange="if (this.value === 'add_another') { this.value = this.dataset.current; window.location = 'planning_groups.php?manage_group=<?= (int)$current_group['id'] ?>&amp;add_address=1'; } else { this.form.submit(); }">
                     <?php foreach ($all_addresses as $addr): ?>
@@ -1699,7 +1807,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             </div>
         </div>
         <?php if (!$dashboard_blank): ?>
-        <a href="nominate.php" class="btn btn-primary btn-sm<?= $pulse_add_summits ? ' btn-pulse' : '' ?>">+ Add Summits</a>
+        <a href="nominate.php" class="btn btn-primary btn-sm topbar-add<?= $pulse_add_summits ? ' btn-pulse' : '' ?>" aria-label="Add Summits" title="Add Summits">+<span class="topbar-add-text">&nbsp;Add Summits</span></a>
         <?php endif; ?>
         <div class="topbar-divider"></div>
         <div class="user-chip" id="userChip">
@@ -1709,8 +1817,8 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             <?php endif; ?>
             <svg class="user-chip-chevron" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="2,3.5 5,6.5 8,3.5"/></svg>
             <div class="user-dropdown">
-                <?php if (($_SESSION['sota_callsign'] ?? '') === 'KI6CR' || !empty($_SESSION['_god_mode_real_callsign'])): ?>
-                    <a href="god_mode.php">God Mode</a>
+                <?php if (($_SESSION['sota_callsign'] ?? '') === 'KI6CR' || !empty($_SESSION['_admin_mode_real_callsign'])): ?>
+                    <a href="admin_mode.php">Admin Mode</a>
                 <?php endif; ?>
                 <?= betaMenuLink() ?>
                 <a href="user_settings.php">Settings</a>
@@ -1719,6 +1827,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
         </div>
     </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <?php if (!empty($_sitewide_banner['text'])): ?>
 <div style="background:var(--<?= $_sitewide_banner['type'] === 'success' ? 'green' : ($_sitewide_banner['type'] === 'error' ? 'red' : 'accent') ?>-bg); border-bottom:1px solid var(--border); padding:0.6rem var(--sp-8); font-size:0.85rem; font-weight:500; color:var(--ink-2); text-align:center;">
@@ -1762,16 +1871,18 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
     <?php endif; ?>
 
     <!-- Toolbar: filters + controls -->
-    <div class="toolbar">
-        <!-- Row 1: filter pills -->
-        <div class="toolbar-row">
+    <?php
+    $all_filter_keys = ['drive-up', 'easy', 'moderate', 'hard', 'ready', 'needs-research', 'activated-this-year'];
+    $is_all = (count($active_filters) === count($all_filter_keys));
+    // Settings changed from the defaults, shown as a count on the phone Filters button
+    $filters_changed = ($is_all ? 0 : 1) + ($min_pts > 0 ? 1 : 0) + ($unique_only ? 1 : 0);
+    ?>
+    <div class="toolbar" id="dashToolbar">
+        <!-- Row 1: filter pills (on phones this row folds away behind the Filters button) -->
+        <div class="toolbar-row toolbar-filters">
             <span class="toolbar-label">Filter</span>
             <div class="toolbar-sep"></div>
             <div class="filter-row">
-                <?php
-                $all_filter_keys = ['drive-up', 'easy', 'moderate', 'hard', 'ready', 'needs-research', 'activated-this-year'];
-                $is_all = (count($active_filters) === count($all_filter_keys));
-                ?>
                 <button onclick="selectAll()" class="filter-pill <?= $is_all ? 'active' : '' ?>">All</button>
                 <div class="filter-sep"></div>
                 <?php
@@ -1792,7 +1903,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             </div>
             <div class="toolbar-sep"></div>
             <span class="toolbar-label">Points</span>
-            <select class="select-inline" id="min_pts_select" onchange="changeMinPts(this.value)" style="max-width:110px;">
+            <select class="select-inline" aria-label="Minimum points" id="min_pts_select" onchange="changeMinPts(this.value)" style="max-width:110px;">
                 <option value="0"<?= $min_pts === 0 ? ' selected' : '' ?>>All</option>
                 <option value="2"<?= $min_pts === 2 ? ' selected' : '' ?>>2+</option>
                 <option value="4"<?= $min_pts === 4 ? ' selected' : '' ?>>4+</option>
@@ -1813,6 +1924,11 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
                     Map
                 </button>
             </div>
+            <button type="button" class="filters-toggle" id="filtersToggle" aria-expanded="false" aria-controls="dashToolbar" onclick="toggleMobileFilters()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+                Filters<?php if ($filters_changed): ?> <span class="filters-count"><?= $filters_changed ?></span><?php endif; ?>
+            </button>
+            <div class="toolbar-extras">
             <div class="toolbar-sep"></div>
             <button onclick="toggleUnique()" class="unique-toggle <?= $unique_only ? 'active' : '' ?>">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="6,1 7.5,4.5 11,4.8 8.5,7 9.3,10.5 6,8.5 2.7,10.5 3.5,7 1,4.8 4.5,4.5"/></svg>
@@ -1820,7 +1936,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             </button>
             <div class="toolbar-sep"></div>
             <span style="font-size:0.78rem; color:var(--ink-3); white-space:nowrap">Activation</span>
-            <input type="number" id="activation_time" value="<?= $activation_time ?>" min="15" max="300" step="15" class="number-input-sm">
+            <input type="number" aria-label="Activation time in minutes" id="activation_time" value="<?= $activation_time ?>" min="15" max="300" step="15" class="number-input-sm">
             <span style="font-size:0.78rem; color:var(--ink-3)">min</span>
             <?php if ($selected_address && GOOGLE_MAPS_API_KEY !== 'YOUR_API_KEY_HERE'): ?>
                 <div class="toolbar-sep"></div>
@@ -1829,6 +1945,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
                 </form>
                 <span id="drive-calc-status" style="display:none; font-size:0.78rem; color:var(--ink-3); white-space:nowrap"></span>
             <?php endif; ?>
+            </div>
             <div class="toolbar-right">
                 <span id="bulk-select-info" class="bulk-select-info" style="display:none"></span>
                 <button type="button" id="btn-cancel-select" class="btn btn-ghost btn-sm" style="display:none" onclick="cancelSelectMode()">Cancel</button>
@@ -1902,7 +2019,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
                 <thead>
                     <tr>
                         <th class="td-select" onclick="event.stopPropagation()">
-                            <input type="checkbox" id="select-all-rows" onclick="event.stopPropagation()" onchange="toggleSelectAllRows(this.checked)">
+                            <input type="checkbox" aria-label="Select all summits" id="select-all-rows" onclick="event.stopPropagation()" onchange="toggleSelectAllRows(this.checked)">
                         </th>
                         <th class="th-summit <?= $sort_by === 'name' ? 'sorted' : '' ?>" onclick="sortTable('name')">
                             <span class="th-summit-wrap">
@@ -1989,7 +2106,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
                     ?>
                     <tr class="multi-summary-row<?= $multi_ready ? '' : ' multi-not-ready' ?>" data-multi-id="<?= $ml['multi_id'] ?>" onclick="window.location='multi_activate.php?id=<?= $ml['multi_id'] ?>&group=<?= $current_group['id'] ?>'">
                         <td class="td-select" onclick="event.stopPropagation()">
-                            <input type="checkbox" class="multi-row-select" data-multi-id="<?= $ml['multi_id'] ?>" onchange="toggleMultiRowSelect(<?= $ml['multi_id'] ?>, this.checked)">
+                            <input type="checkbox" aria-label="Select this route" class="multi-row-select" data-multi-id="<?= $ml['multi_id'] ?>" onchange="toggleMultiRowSelect(<?= $ml['multi_id'] ?>, this.checked)">
                         </td>
                         <td class="td-main">
                             <button type="button" class="multi-expand-btn<?= $ml['is_expanded'] ? ' open' : '' ?>" id="multi-toggle-<?= $ml['multi_id'] ?>" onclick="event.stopPropagation(); toggleMultiNested(<?= $ml['multi_id'] ?>)" title="Expand/collapse summits">
@@ -2066,9 +2183,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
 
 </div><!-- /.page -->
 
-<footer class="footer">
-    SOTAplanner &nbsp;·&nbsp; <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <!-- How It Works Modal -->
 <div id="howModal" class="modal-overlay" onclick="if(event.target===this)this.style.display='none'">
@@ -2193,6 +2308,19 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
     let multiEditId = <?= json_encode($multi_edit_id) ?>;
     let selectMode = false;
     let actionMode = null; // 'trash' | 'multi'
+
+    // Phone toolbar: the Filters button folds the filter pills and extra settings away
+    function toggleMobileFilters(force) {
+        const tb = document.getElementById('dashToolbar');
+        const btn = document.getElementById('filtersToggle');
+        if (!tb || !btn) return;
+        const open = (typeof force === 'boolean') ? force : !tb.classList.contains('filters-open');
+        tb.classList.toggle('filters-open', open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        try { open ? sessionStorage.setItem('dashFiltersOpen', '1') : sessionStorage.removeItem('dashFiltersOpen'); } catch (e) {}
+    }
+    try { if (sessionStorage.getItem('dashFiltersOpen')) toggleMobileFilters(true); } catch (e) {}
+
     const selectedIds = new Set();
     const selectedMultiIds = new Set();
     let _flashTimer = null;
@@ -2774,7 +2902,7 @@ window.addEventListener('load', function() { show(0); });
 </script>
 <?php endif; ?>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
 <script>
 // ── Dashboard map view ────────────────────────────────────────────────────
 const DASH_SUMMITS = <?= $map_json ?>;

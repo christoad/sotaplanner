@@ -1,6 +1,6 @@
 <?php
 /**
- * BRouter test bench (God Mode only). Standalone; nothing else links here.
+ * BRouter test bench (Admin Mode only). Standalone; nothing else links here.
  *
  * Mode 1: pick a summit that already has a recorded community GPX track, route the same
  *         trailhead-to-summit trip with BRouter, and compare distance, climb and path.
@@ -13,7 +13,7 @@ requireLogin();
 session_write_close();
 
 $callsign = $_SESSION['sota_callsign'] ?? '';
-$real     = $_SESSION['_god_mode_real_callsign'] ?? '';
+$real     = $_SESSION['_admin_mode_real_callsign'] ?? '';
 if ($callsign !== 'KI6CR' && $real !== 'KI6CR') {
     header('Location: index.php');
     exit;
@@ -218,10 +218,10 @@ $base = $rows[0] ?? null;   // recorded track row in compare mode
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BRouter Test | SOTA Planner</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="assets/fonts/fonts.css" rel="stylesheet">
 <style>
 :root {
-  --bg:#F7F6F3; --bg-2:#EFEDE8; --bg-3:#E5E2DA; --ink:#1C1B19; --ink-2:#4A4844; --ink-3:#8C8A86; --ink-4:#B8B5B0;
+  --bg:#F7F6F3; --bg-2:#EFEDE8; --bg-3:#E5E2DA; --ink:#1C1B19; --ink-2:#4A4844; --ink-3:#6B6964; --ink-4:#73706B;
   --accent:oklch(52% 0.13 50); --accent-bg:oklch(96% 0.04 65); --accent-border:oklch(84% 0.08 65);
   --green:oklch(52% 0.13 155); --green-bg:oklch(95% 0.04 155); --red:oklch(52% 0.16 22); --red-bg:oklch(96% 0.04 22);
   --surface:#FFFFFF; --border:#E5E2DA; --border-2:#D4D0C8;
@@ -261,8 +261,8 @@ td.num,th.num{text-align:right;font-family:var(--font-mono);white-space:nowrap}
 </head>
 <body>
 <nav class="topbar">
-    <a class="logo" href="index.php"><img src="sota-planner-logo.svg" width="32" height="32" alt=""><span>SOTAplanner</span></a>
-    <nav><a href="god_mode.php">God Mode</a></nav>
+    <a class="logo" href="index.php"><img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt=""><span>SOTAplanner</span></a>
+    <nav><a href="admin_mode.php">Admin Mode</a></nav>
 </nav>
 <div class="page">
     <h1>BRouter test bench</h1>
@@ -452,5 +452,6 @@ $('batchCsv').onclick = () => {
 };
 </script>
 <?php endif; ?>
+<?php site_footer(); ?>
 </body>
 </html>

@@ -314,7 +314,8 @@ if (isset($_POST['select_group'])) {
                     $tracks = $db->prepare("SELECT file_path, from_global_library FROM gpx_tracks WHERE summit_id IN ($ph)");
                     $tracks->execute($ids);
                     foreach ($tracks->fetchAll() as $t) {
-                        if (!$t['from_global_library'] && $t['file_path'] && file_exists($t['file_path'])) {
+                        // SOTA Maps route files (gpx_files/sotamaps/) are shared by every dashboard: never delete those
+                        if (!$t['from_global_library'] && $t['file_path'] && strpos($t['file_path'], '/gpx_files/sotamaps/') === false && file_exists($t['file_path'])) {
                             @unlink($t['file_path']);
                         }
                     }
@@ -437,7 +438,7 @@ $is_first_visit = !$managing_group_id;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage Dashboards | SOTA Planner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>
 :root {
     --bg:           #F7F6F3;
@@ -445,8 +446,8 @@ $is_first_visit = !$managing_group_id;
     --bg-3:         #E5E2DA;
     --ink:          #1C1B19;
     --ink-2:        #4A4844;
-    --ink-3:        #8C8A86;
-    --ink-4:        #B8B5B0;
+    --ink-3:        #6B6964;
+    --ink-4:        #73706B;
     --accent:       oklch(52% 0.13 50);
     --accent-2:     oklch(44% 0.13 50);
     --accent-bg:    oklch(96% 0.04 65);
@@ -805,16 +806,16 @@ a:hover { text-decoration: underline; }
 </head>
 <body>
 
-<?php if (!empty($_SESSION['_god_mode_real_callsign'])): ?>
+<?php if (!empty($_SESSION['_admin_mode_real_callsign'])): ?>
 <style>.topbar { top: 36px !important; }</style>
 <div style="position:sticky; top:0; z-index:300; height:36px; box-sizing:border-box; background:oklch(52% 0.16 22); color:#fff; text-align:center; padding:0 1rem; font-size:0.82rem; font-weight:600; display:flex; align-items:center; justify-content:center; gap:1rem;">
     ⚠️ Impersonating <strong><?= htmlspecialchars($_SESSION['sota_callsign'] ?? '') ?></strong>
-    <a href="god_mode.php" style="color:#fff; background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.4); padding:0.2rem 0.75rem; border-radius:4px; font-size:0.78rem; text-decoration:none;">Return to God Mode</a>
+    <a href="admin_mode.php" style="color:#fff; background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.4); padding:0.2rem 0.75rem; border-radius:4px; font-size:0.78rem; text-decoration:none;">Return to Admin Mode</a>
 </div>
 <?php endif; ?>
 <nav class="topbar">
     <a href="index.php" class="topbar-logo">
-        <img src="sota-planner-logo.svg" width="32" height="32" alt="">
+        <img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt="">
         <span>SOTAplanner</span>
     </a>
     <div class="topbar-divider"></div>
@@ -836,8 +837,8 @@ a:hover { text-decoration: underline; }
             <?= userChipName($current_callsign) ?>
             <svg class="user-chip-chevron" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="2,3.5 5,6.5 8,3.5"/></svg>
             <div class="user-dropdown">
-                <?php if (($current_callsign ?? '') === 'KI6CR' || !empty($_SESSION['_god_mode_real_callsign'])): ?>
-                    <a href="god_mode.php">God Mode</a>
+                <?php if (($current_callsign ?? '') === 'KI6CR' || !empty($_SESSION['_admin_mode_real_callsign'])): ?>
+                    <a href="admin_mode.php">Admin Mode</a>
                 <?php endif; ?>
                 <?= betaMenuLink() ?>
                 <a href="user_settings.php">Settings</a>
@@ -846,6 +847,7 @@ a:hover { text-decoration: underline; }
         </div>
     </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <?php if (!empty($_sitewide_banner['text'])): ?>
 <div style="background:var(--<?= $_sitewide_banner['type'] === 'success' ? 'green' : ($_sitewide_banner['type'] === 'error' ? 'red' : 'accent') ?>-bg); border-bottom:1px solid var(--border); padding:0.6rem var(--sp-8); font-size:0.85rem; font-weight:500; color:var(--ink-2); text-align:center;">
@@ -1005,7 +1007,7 @@ a:hover { text-decoration: underline; }
                                 <span id="pace-display" style="font-size: 1.25rem; font-weight: 600; color: var(--ink);"><?= $pace_pct ?>%</span>
                                 <span id="pace-label" style="font-size: 0.8rem; color: var(--ink-3);"><?= $pace_label ?></span>
                             </div>
-                            <input type="range" name="pace_pct" id="pace-slider"
+                            <input type="range" name="pace_pct" aria-label="Hiking pace" id="pace-slider"
                                    min="50" max="200" step="5" value="<?= $pace_pct ?>"
                                    style="width: 100%; accent-color: var(--accent);"
                                    oninput="updatePaceDisplay(this.value)">
@@ -1147,9 +1149,7 @@ a:hover { text-decoration: underline; }
     </div><!-- .groups-grid -->
 </div><!-- .page -->
 
-<footer class="footer">
-    SOTA Planner &nbsp;·&nbsp; <a href="changelog.php">v<?= APP_VERSION ?></a> &nbsp;·&nbsp; <a href="about.php#credits">Credits</a> &nbsp;·&nbsp; <a href="https://sotaplanner.com">sotaplanner.com</a>
-</footer>
+<?php site_footer(); ?>
 
 <!-- Create Group Modal -->
 <div id="createGroupModal" class="modal-overlay" onclick="if(event.target===this)this.classList.remove('open')">

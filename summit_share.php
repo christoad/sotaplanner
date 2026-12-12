@@ -27,10 +27,10 @@ if (!$summit) {
     http_response_code(404);
     ?><!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <base href="<?= htmlspecialchars($base_dir) ?>"><title>Summit not found | SOTAplanner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&display=swap" rel="stylesheet">
+    <link href="assets/fonts/fonts.css" rel="stylesheet">
     <style>body{font-family:'DM Sans',system-ui,sans-serif;background:#F7F6F3;color:#1C1B19;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:1rem}
     a{color:oklch(52% 0.13 50)}</style></head><body><div>
-    <img src="sota-planner-logo.svg" width="64" height="64" alt="">
+    <img src="sota-planner-logo.svg?v=20261208" width="64" height="64" alt="">
     <h1 style="font-size:1.3rem;margin:1rem 0 .5rem">We could not find that summit</h1>
     <p style="color:#4A4844">Check the SOTA reference in the link, for example w6-ct-012.</p>
     <p style="margin-top:1rem"><a href="login.php">Go to SOTAplanner</a></p></div></body></html><?php
@@ -175,10 +175,10 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
   <meta property="og:description" content="<?= htmlspecialchars($og_desc) ?>">
   <meta property="og:type" content="website">
   <meta property="og:url" content="<?= htmlspecialchars($share_url) ?>">
-  <link rel="icon" href="sota-planner-logo.svg" type="image/svg+xml">
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="icon" href="sota-planner-logo.svg?v=20261208" type="image/svg+xml">
+  <link href="assets/fonts/fonts.css" rel="stylesheet">
+  <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css" />
+  <script src="assets/vendor/leaflet-1.9.4/leaflet.js"></script>
   <?php if ($is_usa && $ref): ?>
   <script src="rfi_layer.js?v=<?= @filemtime(__DIR__ . '/rfi_layer.js') ?>"></script>
   <script src="rfi_ui.js?v=<?= @filemtime(__DIR__ . '/rfi_ui.js') ?>"></script>
@@ -187,7 +187,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
   <style>
     :root {
       --bg: #F7F6F3; --bg-2: #EFEDE8; --bg-3: #E5E2DA;
-      --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #8C8A86; --ink-4: #B8B5B0;
+      --ink: #1C1B19; --ink-2: #4A4844; --ink-3: #6B6964; --ink-4: #73706B;
       --accent: oklch(52% 0.13 50); --accent-2: oklch(44% 0.13 50);
       --accent-bg: oklch(96% 0.04 65); --accent-border: oklch(84% 0.08 65);
       --green: #2D8653; --green-bg: #EBF5EF; --orange: #C07020; --orange-bg: #FDF3E7;
@@ -313,7 +313,11 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     @media (max-width: 768px) {
       .page { padding: 1rem; }
       .topbar { padding: 0 1rem; }
-      .layout { grid-template-columns: 1fr; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .layout > * { min-width: 0; overflow-wrap: anywhere; }
+      .time-bar { height: auto; min-height: 44px; }
+      .time-bar-seg { padding: 4px 3px; text-align: center; }
+      .time-bar-label, .time-bar-time { white-space: normal; }
       .stat-grid { grid-template-columns: 1fr 1fr; }
       .stat-grid .stat-cell:last-child { grid-column: 1 / -1; }
       .save-banner .btn-primary { width: 100%; }
@@ -325,7 +329,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
 <nav class="topbar">
   <a href="login.php" class="topbar-logo">
-    <img src="sota-planner-logo.svg" width="32" height="32" alt="">
+    <img src="sota-planner-logo.svg?v=20261208" width="32" height="32" alt="">
     <span>SOTAplanner</span>
   </a>
   <div class="topbar-right">
@@ -344,6 +348,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     <?php endif; ?>
   </div>
 </nav>
+<?= betaFeedbackBanner() ?>
 
 <div class="page">
 
@@ -396,7 +401,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         <a href="https://sotl.as/summits/<?= str_replace('%2F', '/', urlencode($ref)) ?>" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">SOTLAS &#8599;</a>
       <?php endif; ?>
       <?php if (!empty($summit['trail_link']) && preg_match('~^https?://~i', $summit['trail_link'])): ?>
-        <a href="<?= htmlspecialchars($summit['trail_link']) ?>" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Trail &#8599;</a>
+        <a href="<?= safeHref($summit['trail_link']) ?>" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Trail &#8599;</a>
       <?php endif; ?>
       <a href="https://www.google.com/maps/dir/?api=1&destination=<?= $dir_lat ?>,<?= $dir_lng ?>" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Directions &#8599;</a>
     </div>
@@ -441,7 +446,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
           <div class="stat-cell-val" id="act-time-display"><?= (int)$act_min ?>m</div>
           <div class="stat-cell-sub" id="act-time-sub">planned on the summit</div>
           <div id="act-time-edit" style="display:none;margin-top:0.25rem;">
-            <input type="number" id="act-time-input" min="15" max="300" step="15" value="<?= (int)$act_min ?>"
+            <input type="number" aria-label="Activation time in minutes" id="act-time-input" min="15" max="300" step="15" value="<?= (int)$act_min ?>"
                    style="width:70px;padding:0.2rem 0.35rem;border:1px solid var(--accent);border-radius:var(--r-sm);font-size:0.875rem;font-family:var(--font-sans);"
                    onkeydown="if(event.key==='Enter'){event.preventDefault();saveActTime();}if(event.key==='Escape')cancelActTimeEdit();">
             <button type="button" onclick="saveActTime()" style="margin-left:0.25rem;background:var(--ink);color:#fff;border:none;border-radius:var(--r-sm);padding:0.2rem 0.5rem;font-size:0.75rem;cursor:pointer;">OK</button>
@@ -555,7 +560,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
           <span class="info-val"><?= $cell_label ? htmlspecialchars($cell_label) : '<span style="color:var(--ink-4);">Unknown</span>' ?></span></div>
         <?php if ($trail_link_ok): ?>
         <div class="info-row"><span class="info-label">Trail reference</span>
-          <span class="info-val"><a href="<?= htmlspecialchars($summit['trail_link']) ?>" target="_blank" rel="noopener nofollow">Open link &#8599;</a></span></div>
+          <span class="info-val"><a href="<?= safeHref($summit['trail_link']) ?>" target="_blank" rel="noopener nofollow">Open link &#8599;</a></span></div>
         <?php endif; ?>
       </div>
 
@@ -618,9 +623,10 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
   <?php endif; ?>
 </div>
 
-<div class="footer">
+<div class="footer" style="border-top:none; margin-top:2rem; padding-bottom:0;">
   Shared from <a href="login.php">SOTAplanner</a>, free summit planning for SOTA activators
 </div>
+<?php site_footer(); ?>
 
 <script>
 document.addEventListener('click', function (e) {
