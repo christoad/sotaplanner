@@ -1462,7 +1462,7 @@
     const entry = hist[hIdx];
     $('btnSaveConfirm').disabled = true;
     busy(true, 'Saving');
-    const d = await api('save', { segs: segs, use_for_planning: $('optPlanning').checked, set_start: $('optStart').checked, label: $('optLabel').value || (CFG.fresh ? 'New track drawn in the GPX editor' : '') });
+    const d = await api('save', { segs: segs, use_for_planning: $('optPlanning').checked, set_start: $('optStart').checked, label: $('optLabel').value || (CFG.disc ? CFG.disc.label + ', edited' : CFG.fresh ? 'New track drawn in the GPX editor' : '') });
     busy(false);
     $('btnSaveConfirm').disabled = false;
     if (!d.ok) { toast(d.error || 'Could not save', 5000); return; }
@@ -1470,7 +1470,7 @@
     if ($('optStart').checked) { const le = lowEnd(); if (le) { CFG.start = { lat: le[0], lon: le[1] }; drawStartMarker(); } }
     versions = d.versions || versions; renderVersions();
     closeSave(); $('optLabel').value = '';
-    if (CFG.fresh) { CFG.fresh = false; history.replaceState(null, '', location.pathname + '?id=' + CFG.summitId); }
+    if (CFG.fresh) { CFG.fresh = false; CFG.disc = null; history.replaceState(null, '', location.pathname + '?id=' + CFG.summitId); }
     updateButtons();
     if (exitAfter) { leave(); return; }
     toast('Track saved. The summit page now uses it.');
@@ -1526,18 +1526,18 @@
   api('load').then((d) => {
     busy(false);
     if (!d.ok) { $('mapHint').textContent = d.error || 'Could not load the track'; toast(d.error || 'Could not load the track', 6000); return; }
-    segs = CFG.fresh ? [] : (d.segs || []);
+    segs = CFG.fresh ? (CFG.disc ? clone(CFG.disc.segs) : []) : (d.segs || []);
     if (CFG.fresh) {
       const lbl = $('lyrOriginal').parentNode;
       if ((d.segs || []).length) { guideSegs = d.segs; lbl.lastChild.textContent = ' Track in use (guide)'; }
       else lbl.style.display = 'none';
     }
     versions = d.versions || [];
-    hist.push({ label: CFG.fresh ? 'Started a new track' : segs.length ? 'Opened ' + (d.global ? 'the community track' : 'the track') : 'Opened (no track yet)', segs: clone(segs), t: new Date() });
-    hIdx = 0; savedEntry = hist[0];
+    hist.push({ label: CFG.disc ? 'Opened ' + CFG.disc.label : CFG.fresh ? 'Started a new track' : segs.length ? 'Opened ' + (d.global ? 'the community track' : 'the track') : 'Opened (no track yet)', segs: clone(segs), t: new Date() });
+    hIdx = 0; savedEntry = CFG.disc ? null : hist[0];   // a discovered route is not on the dashboard yet, so it can be saved as it is
     changed(); renderVersions();
     if (segs.length) fitTrack(); else setTool('draw');
-    if (guideSegs) map.fitBounds(L.latLngBounds(guideSegs.flat().map((p) => [p[0], p[1]])).extend([CFG.summit.lat, CFG.summit.lon]), { padding: [40, 40] });
+    if (guideSegs && !segs.length) map.fitBounds(L.latLngBounds(guideSegs.flat().map((p) => [p[0], p[1]])).extend([CFG.summit.lat, CFG.summit.lon]), { padding: [40, 40] });
     setHint();
   });
 })();

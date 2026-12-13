@@ -256,6 +256,7 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
         'ref' => strtoupper($summit['sota_ref']), 'summitId' => (int)$summit['id'], 'groupId' => (int)($current_group['id'] ?? 0),
         'lat' => (float)$summit['latitude'], 'lon' => (float)$summit['longitude'], 'units' => $units === 'metric' ? 'metric' : 'imperial',
         'pace' => (float)($current_group['pace_multiplier'] ?? 1.0), 'ownRoute' => $ownRoute,
+        'editor' => canSeeBeta() ? 'gpx_editor.php?id=' . (int)$summit['id'] . '&new=1' : null,
         'usingDiscovered' => dr_is_discovered_gpx($gpx_data),
         'godMode' => isAdminMode(), 'public' => dr_public(),
     ];
@@ -275,8 +276,12 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
   <div class="dr-more">
     <span>None of these fit?</span>
     <button type="button" class="btn btn-ghost btn-sm" disabled title="Next build step">Find more options</button>
-    <button type="button" class="btn btn-ghost btn-sm" disabled title="Comes with the GPX editor">Edit or create my own</button>
-    <span class="dr-more-hint">Until then: upload your own GPX below, or set the Starting Point on the map.</span>
+    <?php if (canSeeBeta()): ?>
+      <a class="btn btn-ghost btn-sm" href="gpx_editor.php?id=<?= (int)$summit['id'] ?>&amp;new=1">Draw my own</a>
+      <span class="dr-more-hint">Or edit one of the routes above in the GPX editor, or upload a GPX file in the track box.</span>
+    <?php else: ?>
+      <span class="dr-more-hint">Upload your own GPX in the track box, or set the Starting Point on the map.</span>
+    <?php endif; ?>
   </div>
   <div class="dr-credit">Routes computed with BRouter from OpenStreetMap data. Parking and trailheads &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL).</div>
 </div>
@@ -344,14 +349,34 @@ function dr_votes(PDO $db, $ref, $run_id, $callsign, $group_id) {
     return $out;
 }
 
+/** Points of one discovered route [lat, lon, ele], with the summit added for an off-trail finish. */
+function dr_route_points(array $pub, array $c) {
+    $pts = $c['route'];
+    if ((int)($c['offtrail_m'] ?? 0) > 0) {
+        $s = $pub['summit'];
+        $pts[] = [(float)$s['lat'], (float)$s['lon'], !empty($s['alt_ft']) ? (int)round($s['alt_ft'] / 3.28084) : null];
+    }
+    return $pts;
+}
+
+/** One currently published route for the GPX editor ("Edit in the GPX editor"): label and segments, or null. */
+function dr_editor_route(PDO $db, $ref, $run, $no) {
+    if (!dr_can_see()) return null;
+    $st = $db->prepare("SELECT r.rank_shown, s.file FROM discovered_routes r JOIN discovered_summits s ON s.sota_ref = r.sota_ref
+                        WHERE r.sota_ref = ? AND r.route_no = ? AND r.run_id = ? AND s.run_id = ?");
+    $st->execute([strtoupper((string)$ref), (int)$no, (int)$run, (int)$run]);
+    $row = $st->fetch();
+    $pub = $row ? dr_load_published($row['file']) : null;
+    $c = $pub['candidates'][(int)$no] ?? null;
+    if (!$c) return null;
+    $pts = array_map(fn($p) => [round((float)$p[0], 6), round((float)$p[1], 6), isset($p[2]) ? (float)$p[2] : null, null], dr_route_points($pub, $c));
+    return ['label' => 'Discovered route ' . ($row['rank_shown'] ?: (int)$no + 1), 'segs' => [$pts]];
+}
+
 /** GPX 1.1 text for one discovered route (route only, no timestamps). */
 function dr_route_gpx(array $pub, array $c, $no) {
-    $pts = $c['route'];
+    $pts = dr_route_points($pub, $c);
     $s = $pub['summit'];
-    if ((int)($c['offtrail_m'] ?? 0) > 0) {
-        $ele = !empty($s['alt_ft']) ? (int)round($s['alt_ft'] / 3.28084) : null;
-        $pts[] = [(float)$s['lat'], (float)$s['lon'], $ele];
-    }
     $name = 'Discovered route ' . ($no + 1) . ' to ' . $s['ref'] . (!empty($s['name']) ? ' ' . $s['name'] : '');
     $x = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
        . '<gpx version="1.1" creator="SOTAplanner trail discovery" xmlns="http://www.topografix.com/GPX/1/1">' . "\n"

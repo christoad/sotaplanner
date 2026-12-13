@@ -93,3 +93,5 @@
 .dr-card.dr-hl { border-color: var(--dr-color); box-shadow: 0 0 0 3px color-mix(in oklab, var(--dr-color) 30%, transparent); }
 .dr-card.dr-dim { opacity: 0.5; }
 .dr-legend-lead { color: var(--ink-2); font-weight: 500; }
+.dr-edit { align-self: center; font-size: 0.76rem; color: var(--ink-3); text-decoration: underline; text-underline-offset: 2px; }
+.dr-edit:hover { color: var(--ink); }

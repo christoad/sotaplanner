@@ -206,6 +206,7 @@
             '<button type="button" class="dr-vote dr-no" data-act="not_viable" aria-pressed="' + (mine === 'not_viable') + '">Not viable' + (cnt.not_viable ? ' <span class="dr-count">' + cnt.not_viable + '</span>' : '') + '</button>' +
           '</div>' +
           useBtn +
+          (C.editor ? '<a class="dr-edit" href="' + esc(C.editor + '&disc=' + data.run_id + '-' + r.no) + '">Edit in the GPX editor</a>' : '') +
         '</div></div>';
     });
     el('dr-cards').innerHTML = html;
