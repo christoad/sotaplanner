@@ -12,7 +12,7 @@ if (isset($_SESSION['sota_callsign'])) {
     }
     if (!empty($_SESSION['pending_multi_return'])) {
         $mret = (int)$_SESSION['pending_multi_return']; unset($_SESSION['pending_multi_return']);
-        header('Location: multi_activate.php?id=' . $mret); exit;
+        require_once 'invite_lib.php'; header('Location: multi_activate.php?' . multi_share_query(getDbConnection(), $mret)); exit;
     }
     header('Location: ' . (isset($_SESSION['current_planning_group_id']) ? 'index.php' : 'planning_groups.php'));
     exit;
@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!empty($_SESSION['pending_multi_return'])) {
                 $mret = (int)$_SESSION['pending_multi_return'];
                 unset($_SESSION['pending_multi_return']);
-                header('Location: multi_activate.php?id=' . $mret);
+                require_once 'invite_lib.php'; header('Location: multi_activate.php?' . multi_share_query(getDbConnection(), $mret));
                 exit;
             }
 

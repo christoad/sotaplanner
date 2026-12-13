@@ -3,19 +3,19 @@
 // them to the same route page (nothing is saved unless they press "Save this route"). The return
 // target is only ever a numeric route id, never a free-form URL.
 require_once 'config.php';
+require_once 'invite_lib.php';
 session_start();
 
-$multi_id = (int)($_GET['id'] ?? 0);
 $db = getDbConnection();
-$stmt = $db->prepare("SELECT id FROM multi_activations WHERE id = ?");
-$stmt->execute([$multi_id]);
-if (!$stmt->fetch()) {
+$row = multi_share_resolve($db);   // ?t=<token>, or ?id= for older routes
+if (!$row) {
     header('Location: login.php');
     exit;
 }
+$multi_id = (int)$row['id'];
 
 if (getCurrentCallsign()) {
-    header('Location: multi_activate.php?id=' . $multi_id);
+    header('Location: multi_activate.php?' . multi_share_query($db, $multi_id));
     exit;
 }
 

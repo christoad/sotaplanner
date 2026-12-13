@@ -229,7 +229,8 @@ if (isset($_GET['code'])) {
     if (!empty($_SESSION['pending_multi_return'])) {
         $mret = (int)$_SESSION['pending_multi_return'];
         unset($_SESSION['pending_multi_return']);
-        header('Location: multi_activate.php?id=' . $mret);
+        require_once 'invite_lib.php';
+        header('Location: multi_activate.php?' . multi_share_query(getDbConnection(), $mret));
         exit;
     }
     if (!empty($_SESSION['pending_share_return'])) {

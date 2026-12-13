@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/drive_leg_lib.php';
+require_once __DIR__ . '/invite_lib.php';   // multi_share_mark_new()
 // Copies a shared multi-activation route (and the summits in it) from another
 // dashboard into $target_group_id. Used by the "Add this Multi-Summit to your own dashboard"
 // flow on the public multi_activate.php view: the visitor finishes onboarding
@@ -130,6 +131,7 @@ function importMultiActivationIntoGroup(PDO $db, int $source_multi_id, int $targ
         $src['total_points'], $hike_min, $total_drive, $total_time, $src['total_dist_mi'], $src['total_elev_ft'],
     ]);
     $new_multi_id = (int)$db->lastInsertId();
+    multi_share_mark_new($db, $new_multi_id);
 
     $ins = $db->prepare("INSERT INTO multi_activation_summits (multi_activation_id, summit_id, sort_order, leg_drive_time_min) VALUES (?, ?, ?, ?)");
     foreach ($new_order as $i => $sid) {

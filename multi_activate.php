@@ -10,23 +10,24 @@ require_once 'multi_leg_lib.php';     // car/hike between summits + finish addre
 require_once 'multi_elev_lib.php';    // elevation profiles of the hikes (page and PDF)
 require_once 'multi_break_lib.php';   // breaks (rest stops) placed between summits
 require_once 'share_lib.php';         // shareMakeSlug() for the public /s/ link on read-only tiles
+require_once 'invite_lib.php';        // private share links (?t=token), see multi_share_resolve()
 session_start();
 
 $db = getDbConnection();
 
 // ── Public (shared) view ────────────────────────────────────────────────────
-// A saved route's link (multi_activate.php?id=N) opens for anyone. Members of
+// A saved route's share link (multi_activate.php?t=<token>, or ?id=N for routes saved
+// before 2026-12-12, see multi_share_resolve()) opens for anyone. Members of
 // the route's dashboard get the normal editable page; everyone else (signed
 // out, or signed in to a different dashboard) gets a read-only copy with an
 // "Add this Multi-Summit to your own dashboard" button. The public copy never shows the owner's
 // starting address: no home marker, and drive legs run between summits only.
 $public_view = false;
 $multi_row = null;
-if (isset($_GET['id'])) {
-    $stmt = $db->prepare("SELECT * FROM multi_activations WHERE id = ?");
-    $stmt->execute([(int)$_GET['id']]);
-    $multi_row = $stmt->fetch();
+if (isset($_GET['id']) || isset($_GET['t'])) {
+    $multi_row = multi_share_resolve($db);
     if (!$multi_row) { header('Location: ' . (getCurrentCallsign() ? 'index.php' : 'login.php')); exit; }
+    $_GET['id'] = (int)$multi_row['id'];   // the rest of the page reads ?id=
 
     $viewer = getCurrentCallsign();
     $is_member = false;
@@ -558,6 +559,7 @@ if ($public_view) {
     $stmt->execute([$current_group['id'], $multi_name ?: null, $activation_time_min, getCurrentCallsign(),
                      $total_points_sum, $total_hike_min_sum, $total_drive_min_sum, $total_min, $total_dist_mi_sum, $total_elev_ft_sum]);
     $multi_id = (int)$db->lastInsertId();
+    multi_share_mark_new($db, $multi_id);
     logActivity($db, 'Multi-activation saved', $multi_name ?: (count($summit_ids) . '-summit route'), count($summit_ids) . ' summits', $current_group['name']);
 }
 if (!$public_view && !$no_save) {
@@ -670,7 +672,8 @@ foreach ($stmt->fetchAll() as $s) {
 }
 endif;
 
-$share_url = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'sotaplanner.com') . rtrim(dirname($_SERVER['PHP_SELF']), '/') . '/multi_activate.php?id=' . $multi_id;
+$share_q = $multi_id ? multi_share_query($db, $multi_id) : '';
+$share_url = invite_site_base() . '/multi_activate.php?' . $share_q;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -1241,7 +1244,7 @@ a:hover { text-decoration: underline; }
       </div>
     </div>
     <?php else: ?>
-    <a href="<?= $public_view ? 'multi_login.php?id=' . (int)$multi_id : 'login.php' ?>" class="btn btn-ghost btn-sm">Login</a>
+    <a href="<?= $public_view ? 'multi_login.php?' . $share_q : 'login.php' ?>" class="btn btn-ghost btn-sm">Login</a>
     <?php endif; ?>
   </div>
 </nav>
@@ -1312,7 +1315,7 @@ a:hover { text-decoration: underline; }
       <div class="save-banner-title">Keep this route for your own planning</div>
       <div class="save-banner-sub"><strong>No signup required.</strong> Just sign in with your <strong>SOTA login</strong> (SOTA SSO). The summits, trail research and maps come along.</div>
     </div>
-    <a class="btn btn-primary" href="multi_add_to_dashboard.php?id=<?= (int)$multi_id ?>">Save this route</a>
+    <a class="btn btn-primary" href="multi_add_to_dashboard.php?<?= htmlspecialchars($share_q) ?>">Save this route</a>
   </div>
   <?php endif; ?>
 
@@ -1773,7 +1776,7 @@ a:hover { text-decoration: underline; }
 
   <?php if ($public_view): ?>
   <div style="text-align:center; margin-top:1.5rem;">
-    <a class="btn btn-primary" href="multi_add_to_dashboard.php?id=<?= (int)$multi_id ?>">Save this route</a>
+    <a class="btn btn-primary" href="multi_add_to_dashboard.php?<?= htmlspecialchars($share_q) ?>">Save this route</a>
     <div style="margin-top:0.5rem; font-size:0.82rem; color:var(--ink-2);"><strong>No signup required.</strong> Uses your SOTA login (SOTA SSO).</div>
   </div>
   <?php endif; ?>
