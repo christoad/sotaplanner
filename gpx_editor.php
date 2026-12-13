@@ -24,6 +24,7 @@ session_write_close();
 
 $cfg = [
     'summitId' => $summit_id,
+    'fresh'    => !empty($_GET['new']),   // "Draw a new track": start on an empty map; the track in use stays in the list
     'units'    => $user_units === 'metric' ? 'metric' : 'imperial',
     'backUrl'  => $back_url,
     'summit'   => ['lat' => (float)$summit['latitude'], 'lon' => (float)$summit['longitude'],

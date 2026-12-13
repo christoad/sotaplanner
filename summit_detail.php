@@ -2161,7 +2161,7 @@ if ($tl_show) {
             <div class="gx-add-head"><span>Add a track</span><button type="button" class="gx-x" id="gxAddX" aria-label="Close">
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
           <?php else: ?>
-            <p class="gx-lead"><?= $gx_shared ? 'No track for this summit yet. Use one another SOTAplanner user edited, pick a route from SOTA Maps, or add your own GPX file.' : 'No track for this summit yet. Pick a route from SOTA Maps or add your own GPX file.' ?></p>
+            <p class="gx-lead"><?= ($gx_shared ? 'No track for this summit yet. Use one another SOTAplanner user edited, pick a route from SOTA Maps, or add your own GPX file' : 'No track for this summit yet. Pick a route from SOTA Maps or add your own GPX file') . (canSeeBeta() ? ', or draw one.' : '.') ?></p>
           <?php endif; ?>
           <?php if ($gx_shared): ?>
             <div class="gx-label">Edited by SOTAplanner users</div>
@@ -2202,7 +2202,14 @@ if ($tl_show) {
             </label>
           </form>
           <?php if (canSeeBeta()): ?>
-            <p class="gx-hint">No track anywhere? <a href="gpx_editor.php?id=<?= (int)$summit_id ?>">Draw one on the map</a> <span class="gx-beta">BETA</span></p>
+            <div class="gx-or"><span>or draw a new one</span></div>
+            <a class="gx-draw" href="gpx_editor.php?id=<?= (int)$summit_id ?>&amp;new=1">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>
+              <span>
+                <span class="gx-draw-t">Draw a new track <span class="gx-beta">BETA</span></span>
+                <span class="gx-draw-m">Opens the GPX editor on an empty map.<?= $gx_has ? ' The tracks you have now stay in your list.' : '' ?></span>
+              </span>
+            </a>
           <?php endif; ?>
         </div>
 
@@ -2306,6 +2313,11 @@ if ($tl_show) {
         .gx-switch { margin-top:0.6rem; padding:0.6rem 0.7rem; border-radius:var(--r-md); background:oklch(95% 0.04 305); border:1px solid oklch(84% 0.07 305); }
         .gx-switch[hidden] { display:none; }
         .gx-hint { font-size:0.72rem; color:var(--ink-3); margin-top:0.45rem; line-height:1.4; }
+        .gx-draw { display:flex; align-items:center; gap:0.65rem; padding:0.7rem 0.8rem; border:1px solid var(--border-2); border-radius:var(--r-lg); background:var(--surface); color:var(--ink-2); text-decoration:none; transition:border-color 0.15s, background 0.15s; }
+        .gx-draw:hover { border-color:var(--accent); background:var(--accent-bg); color:var(--ink); text-decoration:none; }
+        .gx-draw > svg { flex-shrink:0; opacity:0.6; }
+        .gx-draw-t { display:block; font-size:0.84rem; font-weight:500; color:var(--ink); }
+        .gx-draw-m { display:block; font-size:0.75rem; color:var(--ink-3); margin-top:2px; line-height:1.35; }
         .gx-props { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-top:0.85rem; }
         .gx-gps label { display:flex; align-items:center; gap:0.45rem; font-size:0.82rem; font-weight:500; color:var(--ink); cursor:pointer; }
         .gx-gps input { width:14px; height:14px; }
