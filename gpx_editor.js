@@ -234,12 +234,15 @@
     renderPoints(); setHint();
   }
   $('btnPoints').addEventListener('click', togglePoints);
+  let guideSegs = null;   // "Draw a new track": the track in use, shown as the guide line
   function renderGhost() {
     ghostLayer.clearLayers();
     if (!$('lyrOriginal').checked || !hist.length) return;
-    const g = hist[0].segs;
-    if (hIdx === 0) return;
-    g.forEach((s) => L.polyline(s.map((p) => [p[0], p[1]]), { renderer: renderer, color: '#6E6C68', weight: 3, opacity: 0.45, dashArray: '2,6', interactive: false }).addTo(ghostLayer));
+    const g = guideSegs || hist[0].segs;
+    if (hIdx === 0 && !guideSegs) return;
+    // The guide for a new track uses the summit page's brown track color, so it stands out from the map's dotted trails
+    const st = guideSegs ? { color: '#9B6328', weight: 4, opacity: 0.6, dashArray: '8,8' } : { color: '#6E6C68', weight: 3, opacity: 0.45, dashArray: '2,6' };
+    g.forEach((s) => L.polyline(s.map((p) => [p[0], p[1]]), Object.assign({ renderer: renderer, interactive: false }, st)).addTo(ghostLayer));
   }
   $('lyrOriginal').addEventListener('change', renderGhost);
 
@@ -1281,7 +1284,7 @@
   function renderStats() {
     const s = trackStats(segs), o = hist.length ? trackStats(hist[0].segs) : null;
     const delta = (cur, base, fmt) => {
-      if (!o || hIdx === 0) return '';
+      if (!o || hIdx === 0 || !o.n) return '';
       const dv = cur - base; if (Math.abs(dv) < 0.5) return '';
       return '<div class="d ' + (dv > 0 ? 'up' : 'down') + '">' + (dv > 0 ? '+' : '-') + fmt(Math.abs(dv)) + ' vs opened</div>';
     };
@@ -1459,7 +1462,7 @@
     const entry = hist[hIdx];
     $('btnSaveConfirm').disabled = true;
     busy(true, 'Saving');
-    const d = await api('save', { segs: segs, use_for_planning: $('optPlanning').checked, set_start: $('optStart').checked, label: $('optLabel').value });
+    const d = await api('save', { segs: segs, use_for_planning: $('optPlanning').checked, set_start: $('optStart').checked, label: $('optLabel').value || (CFG.fresh ? 'New track drawn in the GPX editor' : '') });
     busy(false);
     $('btnSaveConfirm').disabled = false;
     if (!d.ok) { toast(d.error || 'Could not save', 5000); return; }
@@ -1467,6 +1470,7 @@
     if ($('optStart').checked) { const le = lowEnd(); if (le) { CFG.start = { lat: le[0], lon: le[1] }; drawStartMarker(); } }
     versions = d.versions || versions; renderVersions();
     closeSave(); $('optLabel').value = '';
+    if (CFG.fresh) { CFG.fresh = false; history.replaceState(null, '', location.pathname + '?id=' + CFG.summitId); }
     updateButtons();
     if (exitAfter) { leave(); return; }
     toast('Track saved. The summit page now uses it.');
@@ -1522,12 +1526,18 @@
   api('load').then((d) => {
     busy(false);
     if (!d.ok) { $('mapHint').textContent = d.error || 'Could not load the track'; toast(d.error || 'Could not load the track', 6000); return; }
-    segs = d.segs || [];
+    segs = CFG.fresh ? [] : (d.segs || []);
+    if (CFG.fresh) {
+      const lbl = $('lyrOriginal').parentNode;
+      if ((d.segs || []).length) { guideSegs = d.segs; lbl.lastChild.textContent = ' Track in use (guide)'; }
+      else lbl.style.display = 'none';
+    }
     versions = d.versions || [];
-    hist.push({ label: segs.length ? 'Opened ' + (d.global ? 'the community track' : 'the track') : 'Opened (no track yet)', segs: clone(segs), t: new Date() });
+    hist.push({ label: CFG.fresh ? 'Started a new track' : segs.length ? 'Opened ' + (d.global ? 'the community track' : 'the track') : 'Opened (no track yet)', segs: clone(segs), t: new Date() });
     hIdx = 0; savedEntry = hist[0];
     changed(); renderVersions();
     if (segs.length) fitTrack(); else setTool('draw');
+    if (guideSegs) map.fitBounds(L.latLngBounds(guideSegs.flat().map((p) => [p[0], p[1]])).extend([CFG.summit.lat, CFG.summit.lon]), { padding: [40, 40] });
     setHint();
   });
 })();
