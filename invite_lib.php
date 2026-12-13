@@ -166,13 +166,16 @@ function multi_share_resolve($db) {
     return userCanAccessSummit($db, ['planning_group_id' => $row['planning_group_id']]) ? $row : null;
 }
 
-/** Simple page for an invite that cannot be opened. */
+/** Simple page for an invite (or, with $kind 'route', a Multi-Activate route) that cannot be opened. */
 function invite_error_page($kind) {
     http_response_code(404);
-    $title = $kind === 'replaced' ? 'This invite link has been replaced' : 'Invitation not found';
-    $msg = $kind === 'replaced'
-        ? 'Invitation pages now use private links. Ask the person who invited you for the new link.'
-        : 'This invitation does not exist or has been removed. Check the link with the person who sent it.';
+    $pages = [
+        'replaced'  => ['This invite link has been replaced', 'Invitation pages now use private links. Ask the person who invited you for the new link.'],
+        'not_found' => ['Invitation not found', 'This invitation does not exist or has been removed. Check the link with the person who sent it.'],
+        // Usually a link copied from a member's address bar: new routes open by number only for their dashboard
+        'route'     => ['This route can\'t be opened', 'It may have been removed, or this link only works for the route\'s own dashboard. Ask the person who shared it to send the link from the Share Link button on the route page.'],
+    ];
+    [$title, $msg] = $pages[$kind] ?? $pages['not_found'];
     ?><!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?= htmlspecialchars($title) ?> | SOTAplanner</title>

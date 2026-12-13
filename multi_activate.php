@@ -26,7 +26,7 @@ $public_view = false;
 $multi_row = null;
 if (isset($_GET['id']) || isset($_GET['t'])) {
     $multi_row = multi_share_resolve($db);
-    if (!$multi_row) { header('Location: ' . (getCurrentCallsign() ? 'index.php' : 'login.php')); exit; }
+    if (!$multi_row) invite_error_page('route');
     $_GET['id'] = (int)$multi_row['id'];   // the rest of the page reads ?id=
 
     $viewer = getCurrentCallsign();
@@ -672,7 +672,12 @@ foreach ($stmt->fetchAll() as $s) {
 }
 endif;
 
-$share_q = $multi_id ? multi_share_query($db, $multi_id) : '';
+// Guests never create a code: they opened the route with its code, or an older route by number
+if ($public_view) {
+    $share_q = !empty($multi_row['share_token']) ? 't=' . $multi_row['share_token'] : 'id=' . (int)$multi_id;
+} else {
+    $share_q = $multi_id ? multi_share_query($db, $multi_id) : '';
+}
 $share_url = invite_site_base() . '/multi_activate.php?' . $share_q;
 ?>
 <!DOCTYPE html>
