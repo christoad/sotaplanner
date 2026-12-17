@@ -303,6 +303,7 @@ Commit when Chris says so. Do **not** bump `APP_VERSION` per commit (see Version
   ```
   Slot check: `ssh dreamhost-sota 'cd /home/chrisr069/christopherreddick.com && for s in a b c; do echo "$s: $(cat sotaplanner-$s/STAGING_BRANCH.txt 2>/dev/null || echo free)"; done'`. When a feature ships or is dropped, write `free` into its slot's file. Developer access login works on every slot. The plain `/sotaplanner/` staging site is for single quick tasks or a final check of combined changes before shipping.
 - **Deploy to production** only after Chris approves and the branch is merged to `main`: rsync just the changed files (`git diff --name-only <old main>..main`) to `dreamhost-sota:/home/chrisr069/sotaplannerdotcom/`, from a checkout of `main`.
+- **Which slot a session uses (Chris, 2026-12-17):** Chris names each Claude session with `/rename` (e.g. `DEV-C` means slot C). Claude cannot see the name directly, but can read it: `grep -o '"customTitle":"[^"]*"' ~/.claude/projects/-Users-chris-Dropbox-ham---amateur-radio-sotaplanner/$CLAUDE_CODE_SESSION_ID.jsonl | tail -1`. Check it before the first deploy and use only that slot; a "free" marker in STAGING_BRANCH.txt is not proof nobody else is using a slot. If there is no name, ask Chris.
 - **GPX files + SOTA cache** are synced from production to staging daily at 2am via `/home/chrisr069/sync_sites.sh`. No need to manually copy GPX files when testing on staging.
 
 ### Hosting & Scaling — CDN Options (researched 2026-08-25)
