@@ -1095,7 +1095,7 @@ a:hover { text-decoration: underline; }
 .tick-type { font-size: 0.62rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
 .tick-time { font-size: 0.7rem; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Start-time / activation-time pulldowns, left-aligned under the card title */
+/* Start-time pulldown, left-aligned under the card title */
 .timeline-controls { display: flex; align-items: flex-end; gap: 0.75rem; margin-bottom: 1.25rem; }
 
 /* Inset the whole leg-row/time-bar/tick-row assembly from the card edges so the
@@ -1658,14 +1658,6 @@ a:hover { text-decoration: underline; }
           <?php endfor; ?>
         </select>
       </div>
-      <div>
-        <label class="form-label" for="activation_time_select">Activation time / summit</label>
-        <select class="form-select" id="activation_time_select" onchange="changeActivationTime(this.value)">
-          <?php foreach ([15, 20, 30, 45, 60, 90, 120] as $opt): ?>
-            <option value="<?= $opt ?>"<?= $activation_time_min == $opt ? ' selected' : '' ?>><?= $opt ?> min</option>
-          <?php endforeach; ?>
-        </select>
-      </div>
     </div>
     <?php if (!empty($segments)): ?>
     <div class="timeline-track">
@@ -1913,12 +1905,6 @@ function switchBase(name) {
         if (!b) return;
         b.className = 'btn btn-sm ' + (n === name ? 'btn-map-active' : 'btn-secondary');
     });
-}
-
-function changeActivationTime(val) {
-    const url = new URL(window.location);
-    url.searchParams.set('activation_time', val);
-    window.location = url.toString();
 }
 
 // ── Start-time pulldown: purely a display offset (doesn't affect any stored
