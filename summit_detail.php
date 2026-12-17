@@ -1674,8 +1674,7 @@ if ($tl_show) {
       <?php if (!empty($planned_activations_list)): ?>
         <?php
           $pa0 = $planned_activations_list[0];
-          $peak_slug0 = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', ($summit['sota_ref'] ?? '') . '-' . ($summit['name'] ?? '')), '-'));
-          $invite_url0 = invite_url($db, $pa0['id'], $peak_slug0);
+          $invite_url0 = invite_url($db, $pa0['id']);
         ?>
         <a href="<?= htmlspecialchars($invite_url0) ?>" target="_blank" class="btn btn-secondary btn-sm">Activation Invite</a>
       <?php else: ?>
@@ -2730,8 +2729,7 @@ if ($tl_show) {
 
       <?php if (!empty($planned_activations_list)): ?>
         <?php foreach ($planned_activations_list as $pa):
-          $peak_slug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', ($summit['sota_ref'] ?? '') . '-' . ($summit['name'] ?? '')), '-'));
-          $invite_url = invite_url($db, $pa['id'], $peak_slug);
+          $invite_url = invite_url($db, $pa['id']);
         ?>
           <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-md); margin-bottom:0.625rem; overflow:hidden;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; padding:0.875rem; gap:1rem; flex-wrap:wrap;">

@@ -143,26 +143,16 @@ $pace_multiplier = (float)($pa['pace_multiplier'] ?? 1.0);
 // Mirror summit_detail hike time logic exactly
 $track_type     = $gpx ? ($gpx['track_type'] ?? 'round-trip') : 'round-trip';
 $one_way        = ($track_type === 'ascent' || $track_type === 'descent');
-$has_timestamps = false; // recorded GPX time is never used; Naismith from distance and climb
 
-$hike_time_total = 0;
-if ($gpx && $gpx['use_for_hike_time']) {
-    if ($has_timestamps) {
-        $secs = $gpx['hiking_time'];
-        if ($one_way) $secs *= 2;
-        $hike_time_total = round($secs / 60);
-    } else {
-        $dist_km = (float)($gpx['total_distance'] ?? 0);
-        if ($one_way) $dist_km *= 2;
-        $dist_mi = $dist_km * 0.621371;
-        $elev_ft = (float)($gpx['elevation_gain'] ?? 0) * 3.28084;
-        $hike_time_total = ($dist_mi || $elev_ft) ? calculateHikeTime($dist_mi, $elev_ft, $pace_multiplier) : 0;
-    }
+// Same order as summit_detail.php: climb, then distance, then Naismith from whichever is active.
+// No usable GPX (or its "use this track" boxes off) falls back to the hand-entered numbers.
+if ($gpx && $gpx['use_for_elevation'] && ($gpx['elevation_gain'] ?? 0) > 0) {
+    $elevation_gain_display = ($track_type === 'descent')
+        ? $gpx['elevation_loss'] * 3.28084
+        : $gpx['elevation_gain'] * 3.28084;
+} else {
+    $elevation_gain_display = $pa['hike_elevation_gain_ft'];
 }
-
-// Distance/elevation for display, mirror summit_detail.php's source-of-truth logic
-// (prefer live GPX track over the stale/manual summits.hike_distance_mi column,
-// applying the same one-way doubling used for hike time above)
 if ($gpx && $gpx['use_for_hike_time'] && $gpx['total_distance'] > 0) {
     $dist_km_display = $gpx['total_distance'];
     if ($one_way) $dist_km_display *= 2;
@@ -170,13 +160,9 @@ if ($gpx && $gpx['use_for_hike_time'] && $gpx['total_distance'] > 0) {
 } else {
     $distance_display_mi = $pa['hike_distance_mi'];
 }
-if ($gpx && $gpx['use_for_elevation']) {
-    $elevation_gain_display = ($track_type === 'descent')
-        ? $gpx['elevation_loss'] * 3.28084
-        : $gpx['elevation_gain'] * 3.28084;
-} else {
-    $elevation_gain_display = $pa['hike_elevation_gain_ft'];
-}
+$hike_time_total = ($distance_display_mi || $elevation_gain_display)
+    ? calculateHikeTime($distance_display_mi ?? 0, $elevation_gain_display ?? 0, $pace_multiplier)
+    : 0;
 
 // Drive Up means no hike, whatever distance/gain/GPX data is still on file.
 if (($pa['difficulty'] ?? '') === 'drive-up') $hike_time_total = 0;

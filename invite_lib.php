@@ -16,9 +16,9 @@
  * before this ships still count as old links).
  */
 
-/** New random token (32 hex characters). */
+/** New invite token: 8 lowercase letters and digits, same as routes (Chris, 2026-12-17: long links broke when pasted). Invites from before keep their 32 hex token. */
 function invite_new_token() {
-    return bin2hex(random_bytes(16));
+    return multi_new_token();
 }
 
 /** New route token: 8 lowercase letters and digits (36^8, about 2.8 trillion). Routes are not sensitive, so short links win. */
@@ -39,7 +39,7 @@ function invite_token($db, $pa_id, $table = 'planned_activations') {
         if ($tok === false) return null;           // no such invite
         if ($tok) return $tok;
         for ($i = 0; $i < 3; $i++) {
-            $tok = $table === 'multi_activations' ? multi_new_token() : invite_new_token();
+            $tok = multi_new_token();
             try {
                 $up = $db->prepare("UPDATE $table SET share_token = ? WHERE id = ? AND share_token IS NULL");
                 $up->execute([$tok, (int)$pa_id]);
@@ -61,11 +61,10 @@ function invite_site_base() {
     return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'sotaplanner.com') . $dir;
 }
 
-/** Full public invite URL. $peak_slug is cosmetic (shows the summit in the link). */
-function invite_url($db, $pa_id, $peak_slug = '') {
+/** Full public invite URL (kept short on purpose: no summit name in it). */
+function invite_url($db, $pa_id) {
     $tok = invite_token($db, $pa_id);
     $q = $tok ? 't=' . $tok : 'id=' . (int)$pa_id;
-    if ($peak_slug !== '') $q .= '&peak=' . rawurlencode($peak_slug);
     return invite_site_base() . '/activation_invite.php?' . $q;
 }
 
@@ -83,7 +82,7 @@ function invite_ics_href($db, $pa_id) {
 function invite_resolve($db, $page = 'activation_invite.php') {
     $t = isset($_GET['t']) ? strtolower(trim((string)$_GET['t'])) : '';
     if ($t !== '') {
-        if (!preg_match('/^[0-9a-f]{32}$/', $t)) return ['error' => 'not_found'];
+        if (!preg_match('/^([a-z0-9]{8}|[0-9a-f]{32})$/', $t)) return ['error' => 'not_found'];
         try {
             $st = $db->prepare("SELECT id FROM planned_activations WHERE share_token = ?");
             $st->execute([$t]);
