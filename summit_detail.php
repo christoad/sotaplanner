@@ -2261,8 +2261,8 @@ if ($tl_show) {
                 <a href="gpx_editor.php?id=<?= (int)$summit_id ?>" class="btn btn-ghost btn-sm">Edit <span class="gx-beta">BETA</span></a>
               <?php endif; ?>
               <button type="button" class="btn btn-ghost btn-sm" id="gxNameBtn"><?= $gx_cur['name'] ? 'Rename' : 'Name it' ?></button>
-              <form method="POST" class="gx-stop-f" onsubmit="return confirm('Stop using this track for this summit? It stays in the track list, so you can switch back to it any time.')">
-                <button type="submit" name="remove_gpx_track" value="1" class="gx-stop">Stop using</button>
+              <form method="POST" class="gx-stop-f" onsubmit="return confirm('Remove this track from this summit? It stays in the track list, so you can switch back to it any time.')">
+                <button type="submit" name="remove_gpx_track" value="1" class="gx-stop">Remove</button>
               </form>
             </div>
             <form method="POST" class="gx-name" id="gxNameForm" hidden>
