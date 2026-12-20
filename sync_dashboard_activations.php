@@ -73,11 +73,7 @@ foreach ($candidates as $s) {
     $most_recent = $member_acts[0];
     $new_date = gmdate('Y-m-d', strtotime($most_recent['date']));
 
-    if (!empty($s['last_activated_date']) && $new_date <= $s['last_activated_date']) continue;
-
-    $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated'
-                  WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)")
-       ->execute([$new_date, $most_recent['callsign'], $s['id'], $new_date]);
+    if (!markSummitActivated($db, $s['id'], $new_date, $most_recent['callsign'])) continue;
 
     // Only report it back if this flips the row's visible color (this-year activation).
     if (date('Y', strtotime($new_date)) == gmdate('Y')) {

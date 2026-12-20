@@ -711,6 +711,26 @@ function sotaActivationsCacheIsFresh($db, string $sota_ref): bool {
  *  24h cache in app_settings. Pass $allow_live_fetch = false to only use the
  *  cache (for rate-limiting bulk callers). Returns null on cache miss + no fetch,
  *  or if the SOTA API call fails. */
+// Record a dashboard member's activation on a summit row. A newer date is stored; and whenever
+// the stored activation is from this year the status is Activated, even if it was set back by hand.
+// Returns true when the row changed.
+function markSummitActivated($db, $summit_id, string $date, $callsign): bool {
+    $a = $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated'
+                       WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)");
+    $a->execute([$date, $callsign, $summit_id, $date]);
+    $old = $db->prepare("SELECT status FROM summits WHERE id = ?");
+    $old->execute([$summit_id]);
+    $old = $old->fetchColumn();
+    $b = $db->prepare("UPDATE summits SET status = 'activated'
+                       WHERE id = ? AND status <> 'activated' AND YEAR(last_activated_date) = YEAR(UTC_TIMESTAMP())");
+    $b->execute([$summit_id]);
+    if ($b->rowCount() > 0) {
+        require_once __DIR__ . '/summit_changelog_lib.php';
+        summit_log_event($db, $summit_id, 'Status', $old, 'activated', 'SOTA log');
+    }
+    return $a->rowCount() > 0 || $b->rowCount() > 0;
+}
+
 function fetchSotaActivations($db, string $sota_ref, bool $allow_live_fetch = true): ?array {
     $cache_key = 'sota_activations_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $sota_ref);
     $cache_stmt = $db->prepare("SELECT setting_value, updated_at FROM app_settings WHERE setting_key = ?");

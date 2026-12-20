@@ -300,6 +300,11 @@ session_start();
                     <li>PDF with or without driving directions, QR code to each starting point</li>
                 </ul>
             </li>
+            <li class="group"><span class="group-title">Summit page</span>
+                <ul>
+                    <li>Download a printable PDF of a summit</li>
+                </ul>
+            </li>
             <li class="group"><span class="group-title">Across the site</span>
                 <ul>
                     <li>Better layout on phones: dashboard, Multi-Activate and summit pages</li>

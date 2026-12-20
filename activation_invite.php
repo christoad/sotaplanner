@@ -56,8 +56,7 @@ if (!$pa) {
 if ($pa['planned_date'] < date('Y-m-d')) {
     $db->prepare("INSERT INTO activations (summit_id, planning_group_id, activation_date, callsigns, notes) VALUES (?, ?, ?, ?, ?)")
        ->execute([$pa['summit_id'], $pa['planning_group_id'], $pa['planned_date'], $pa['callsigns'], null]);
-    $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated' WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)")
-       ->execute([$pa['planned_date'], $pa['callsigns'], $pa['summit_id'], $pa['planned_date']]);
+    markSummitActivated($db, $pa['summit_id'], $pa['planned_date'], $pa['callsigns']);
     $db->prepare("DELETE FROM planned_activations WHERE id = ?")->execute([$pa_id]);
 ?><!DOCTYPE html>
 <html lang="en">

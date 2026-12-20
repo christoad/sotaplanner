@@ -247,9 +247,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'nominate_one') {
         if (!empty($member_acts)) {
             $newest   = $member_acts[0];
             $new_date = date('Y-m-d', strtotime($newest['date']));
-            $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated'
-                          WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)")
-               ->execute([$new_date, $newest['callsign'], $summit_id, $new_date]);
+            markSummitActivated($db, $summit_id, $new_date, $newest['callsign']);
             $last_activated_date = $new_date;
             $last_activated_by   = $newest['callsign'];
             $activated_this_year = (substr($new_date, 0, 4) === gmdate('Y'));
