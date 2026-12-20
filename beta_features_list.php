@@ -95,29 +95,61 @@ return [
         ],
     ],
     [
-        'key'     => 'route_discovery',
-        'name'    => 'Hiking route auto-discovery',
-        'status'  => 'next',
-        'summary' => 'Many summits have no recorded track yet. For those, SOTAplanner will look for likely hiking routes on its own. '
-                   . 'Starting at the summit, it searches outward along the trails and roads in OpenStreetMap until it reaches a spot you can drive to, '
-                   . 'and it also tries every parking lot and trailhead mapped in OpenStreetMap nearby. '
-                   . 'Each summit gets up to three possible routes with the starting point, distance, climb and hike time. '
-                   . 'Every route carries a probability score: our estimate of how likely it is to be the way people actually go, '
-                   . 'based on how often the search kept arriving at that start, whether it is a mapped parking lot or trailhead, '
-                   . 'and how it compares with real tracks hikers have recorded on other summits. '
-                   . 'When a dirt road might be gated or closed, you will also see where to park on the paved road instead. '
-                   . 'You will be able to mark a route as right or wrong, and those votes make the scores better over time. '
-                   . 'Map data from OpenStreetMap contributors.',
-        'focus'   => [],
-        'cases'   => [],
-    ],
-    [
+        // Status 'next' until Chris opens it to testers: then set 'testing' and 'since' here AND turn on the beta switch
+        // (discovered_publish.php, Admin Mode). Testers cannot see Find routes or the panel while that switch is off.
         'key'     => 'discovered_routes',
-        'name'    => 'Suggested routes for summits with no track',
+        'name'    => 'Find routes automatically',
         'status'  => 'next',
-        'summary' => 'For summits nobody has uploaded a track for yet, the summit page will suggest up to three possible routes from a road or parking spot to the top. '
-                   . 'Mark each one as looking viable or not, and pick one to fill in the hike distance, climb and time for your dashboard.',
-        'focus'   => [],
-        'cases'   => [],
+        'summary' => 'Many summits have no recorded track yet. SOTAplanner can now look for hiking routes on its own: it searches the trails and roads '
+                   . 'in OpenStreetMap from the summit down to every spot you could drive to, and from every parking lot and trailhead mapped nearby. '
+                   . 'Each route shows its starting point, distance, climb and hike time, a Map check (is there mapped parking, a road a car can reach, '
+                   . 'and a path all the way to the top) and how likely it is to be where people usually start. Change the search and run it again, '
+                   . 'pick the route that looks right, and use it for your dashboard or fix it up in the GPX editor. Computer generated, not verified: '
+                   . 'your votes and picks teach it what is right. Map data from OpenStreetMap contributors.',
+        'where'   => ['text' => 'Open your dashboard', 'url' => 'index.php'],
+        'focus'   => [
+            'On summits you know: did one of the routes start where you would park? If not, how far off was it?',
+            'Did the Map check dot (green, amber, red) match what you know about the road and the trail?',
+            'Was anything confusing: the search settings, the words on the route cards, the map?',
+            'Did a route ever look fine here but would not work in real life (gate, private land, no trail)? Tell us which summit.',
+        ],
+        'cases'   => [
+            [
+                'title'  => 'Find routes for a summit you know',
+                'steps'  => [
+                    'Open a summit on your dashboard that you have hiked. In the GPX Track box, click + Add, then Find routes automatically.',
+                    'Wait for the search (about 15 to 25 seconds). Every route found is listed, best first, with the top 3 in color on the map.',
+                    'Hover or tap a route to highlight it on the map. Open "Map check" and "Why this rating" on a few routes.',
+                    'Try the sort (Shortest hike, Least climb, Map check) and the two filters.',
+                    'Change Search distance or Start from and click Run search again.',
+                ],
+                'expect' => 'One of the routes starts where you would actually park, or you can tell us why none does.',
+            ],
+            [
+                'title'  => 'Use a found route, then put your old track back',
+                'steps'  => [
+                    'On the Find routes page, pick the best route and click Use this route, then confirm.',
+                    'Back on the summit page, check the track on the map and the distance, climb and hike time.',
+                    'Open the "Track in use" dropdown in the GPX Track box, pick the track you had before, and click Use this track.',
+                ],
+                'expect' => 'The found route fills in the hike data, and your old track comes back exactly as it was.',
+            ],
+            [
+                'title'  => 'Fix a found route in the GPX editor',
+                'steps'  => [
+                    'On the Find routes page, click Edit in the GPX editor under a route that is almost right.',
+                    'Fix the part that is wrong (Fix section or Draw), then Save track.',
+                ],
+                'expect' => 'Your fixed route becomes the track on your dashboard; the old one stays in the track list.',
+            ],
+            [
+                'title'  => 'A summit with no track: the Possible routes panel',
+                'steps'  => [
+                    'Open a summit with no track and no hike data of its own that has routes found ahead of time (for now: summits in Connecticut, W1/CB, W1/HH and W1/MR).',
+                    'Above the map, the Possible routes panel shows up to 3 routes. Mark each one Looks viable or Not viable.',
+                ],
+                'expect' => 'Your votes are counted on each card. Use this route fills in the hike data.',
+            ],
+        ],
     ],
 ];

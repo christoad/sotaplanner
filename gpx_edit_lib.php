@@ -17,6 +17,7 @@
  */
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/summit_changelog_lib.php';   // ge_save() and others log to the summit change history
 
 const GE_MAX_POINTS = 30000;
 

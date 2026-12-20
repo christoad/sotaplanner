@@ -142,6 +142,13 @@ Example of (c): Bertha Peak W6/CT-054. Its lot route merged into the quicker Cou
 
 `td_confidence($c, $rank, $rel)` is a logistic model. Its label is "route start (or its gate-closed spot) within 400 m of the community start".
 
+**Refitted 2026-12-13 on runs 21 to 26** (the car-checked runs: 559 summits in W6/CT, W4C/WM, GM/SS, OE/TI, LA/OL, LA/BU; 5,980 routes; variant `v5` in `research/trail_discovery_fit.py`, on branch `discovered-routes`). Chris asked why Waterman's real route scored 33% and for smoother ranking. Two changes:
+- **`td_unranked()`:** a dirt road start within 400 m of the summit or under 20 minutes of hiking is left out of the speed ranking, so it never becomes the yardstick (Waterman: a ski area road 10 minutes from the top, open on the map, made every real route "2.5 times as long as the quickest"). No accuracy cost.
+- **Smooth speed:** `-0.83 × ln(1 + rank) - 0.14 × ln(min(time / quickest, 3))` replaces the rank 0 / 1 / 2 bonuses and the 1.5× / 2.5× steps. Cross-validated AUC 0.788 against 0.782 for the old model on the same data. Pure relative time without rank scored 0.772: being among the first few in speed order carries information.
+- Other weights: bias −2.02, unranked −0.24, probe hits 1.38 × ln(1 + min(hits, 200)) / 5, rings +0.48 / +0.18 / −0.32, trailhead +0.48, lone lot +0.29, SAC 3+ +0.08, community start +0.82, on community tracks +0.32, mapped parking within 150 m +1.48 / within 400 m +1.61, paved −0.36, off trail −0.47, over 4 h and 1.2× the quickest −0.42. Summit score: z = 0.88 + 0.34 logit(best) + 0.36 logit(second).
+- Rescored runs 21 to 26 in place (backups `sota_discovered/runs-2N-before-rescore-20261213`); shown routes changed on 155 of 569 summits; "shown at 400 m" moved by 2 points or less in every region (in sample). Runs 21 to 24 then published in place of 13, 14, 17, 18.
+- The page now calls the route score **Usual start** and adds a separate **Map check** (`dr_map_check()` in `discovered_routes_lib.php`: mapped parking, a road a car can reach, a mapped path to the top).
+
 **Refitted 2026-11-24 on runs 11 to 14** (457 summits in W6/CT, W4C/WM, GM/SS, OE/TI; 4,905 routes; fit variant `v3` in `research/trail_discovery_fit.py`). Cross-validated route AUC 0.78. Fitted on the other three regions it scores GM/SS 0.77, OE/TI 0.72, W4C/WM 0.81, W6/CT 0.76, so route ranking travels reasonably well.
 
 | Signal | Weight |

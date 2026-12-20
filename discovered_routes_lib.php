@@ -20,9 +20,16 @@ const DR_SHOWN = 3;   // routes offered on the summit page
 
 /* ───────────────────────── switches ───────────────────────── */
 
+/** The page's own database connection when it gave one (dr_verify_ids, dr_render_panel), so reading the switches opens no second one. */
+function dr_db(?PDO $use = null) {
+    static $db = null;
+    if ($use) $db = $use;
+    return $db ?: ($db = getDbConnection());
+}
+
 function dr_setting($key) {
     try {
-        $st = getDbConnection()->prepare("SELECT setting_value FROM app_settings WHERE setting_key = ?");
+        $st = dr_db()->prepare("SELECT setting_value FROM app_settings WHERE setting_key = ?");
         $st->execute([$key]);
         return $st->fetchColumn();
     } catch (Throwable $e) { return false; }
@@ -35,9 +42,29 @@ function dr_public() {
     return $v;
 }
 
+/** Beta switch (Chris, 2026-12-20): beta testers see discovered routes and Find routes. Off until Chris turns it on
+ *  (discovered_publish.php); the public launch switch stays off until Four Days in May 2027. */
+function dr_beta() {
+    static $v = null;
+    if ($v === null) $v = dr_setting('discovered_routes_beta') === '1';
+    return $v;
+}
+
+/** A beta tester while the beta switch is on (Admin Mode uses its own Discovery mode switch instead). */
+function dr_beta_user() {
+    return dr_beta() && isBetaTester();
+}
+
 /** May this user read discovered routes at all? */
 function dr_can_see() {
-    return dr_public() || isAdminMode();
+    return dr_public() || isAdminMode() || dr_beta_user();
+}
+
+/** Tag next to discovered routes before launch: Discovery mode for Admin Mode, Beta for testers. */
+function dr_tag_html() {
+    if (dr_public()) return '';
+    return isAdminMode() ? '<span class="dr-mode-tag" title="Only Admin Mode sees this until the launch switch is turned on">Discovery mode</span>'
+                         : '<span class="dr-mode-tag" title="Only beta testers see this for now">Beta</span>';
 }
 
 /** Admin Mode's personal "Discovery mode" switch (remembered per callsign). */
@@ -53,9 +80,9 @@ function dr_set_mode($on) {
        ->execute(['discovery_mode_' . getCurrentCallsign(), $on ? '1' : '0']);
 }
 
-/** Does the summit page show the panel? Public after launch; before that Admin Mode with Discovery mode on. */
+/** Does the summit page show the panel? Public after launch; before that Admin Mode with Discovery mode on, or beta testers. */
 function dr_panel_on() {
-    return dr_public() || dr_mode_on();
+    return dr_public() || dr_mode_on() || dr_beta_user();
 }
 
 /** User chip menu item for Admin Mode: switches Discovery mode on or off and comes back to this page. */
@@ -139,12 +166,19 @@ function dr_band($conf) {
 function dr_pick(array $d) {
     $cands = $d['candidates'] ?? [];
     $pick = array_values(array_filter((array)($d['chosen'] ?? []), fn($i) => isset($cands[$i])));
-    if (!$pick) {
-        $pick = array_keys($cands);
-        usort($pick, fn($a, $b) => ($cands[$b]['confidence'] ?? 0) <=> ($cands[$a]['confidence'] ?? 0));
-    }
-    usort($pick, fn($a, $b) => ($cands[$b]['confidence'] ?? 0) <=> ($cands[$a]['confidence'] ?? 0) ?: $a <=> $b);
+    if (!$pick) $pick = array_keys($cands);
+    dr_sort_routes($pick, $cands);
     return array_slice($pick, 0, DR_SHOWN);
+}
+
+/**
+ * Display order of routes: highest confidence first, but a dirt road that reaches (nearly) to the summit
+ * ('unranked', td_unranked()) always comes after the real hikes, so a maybe-gated road is never Route 1
+ * (Chris, 2026-12-20, after Mt. Carmel W1/HH-002 showed a 0 minute gravel path as Route 1).
+ */
+function dr_sort_routes(array &$idx, array $cands) {
+    usort($idx, fn($a, $b) => (int)!empty($cands[$a]['unranked']) <=> (int)!empty($cands[$b]['unranked'])
+        ?: ($cands[$b]['confidence'] ?? 0) <=> ($cands[$a]['confidence'] ?? 0) ?: $a <=> $b);
 }
 
 /**
@@ -182,7 +216,7 @@ function dr_publish_run(PDO $db, $run_id, $by, ?callable $progress = null) {
         $slim = [];
         foreach ($cands as $c) {
             $slim[] = array_intersect_key($c, array_flip(['cls', 'lat', 'lon', 'road', 'hits', 'dist_m', 'gain_m', 'drop_m', 'time_min',
-                'summit_gap_m', 'offtrail_m', 'sac', 'route', 'lot', 'closed', 'driveup', 'pk_m', 'pkT_m', 'confidence', 'reasons']));
+                'summit_gap_m', 'offtrail_m', 'sac', 'route', 'lot', 'closed', 'driveup', 'unranked', 'car', 'car_blocked', 'pk_m', 'pkT_m', 'confidence', 'reasons']));
         }
         $conf = isset($d['confidence']) ? (int)$d['confidence'] : null;
         $pub = [
@@ -234,6 +268,7 @@ function dr_is_discovered_gpx($gpx_data) {
  * after the page has loaded, so the summit page is never slowed down by it.
  */
 function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $units) {
+    dr_db($db);
     if (!dr_panel_on() || empty($summit['sota_ref'])) return;
     $st = $db->prepare("SELECT run_id, n_routes, status FROM discovered_summits WHERE sota_ref = ?");
     try { $st->execute([strtoupper($summit['sota_ref'])]); $ds = $st->fetch(); }
@@ -247,6 +282,7 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
     $v = fn($f) => @filemtime(__DIR__ . '/' . $f);
     echo '<link rel="stylesheet" href="dr_ui.css?v=' . $v('dr_ui.css') . '">';
     if (!$ds) {
+        if (!isAdminMode()) return;   // testers: nothing published here; Find routes is in the track box's Add panel
         echo '<div class="dr-panel dr-panel-empty"><span class="dr-mode-tag">Discovery mode</span> No discovered routes for this summit yet. '
            . 'Publish a trail discovery run that includes it (Admin Mode, <a href="discovered_publish.php">Publish discovered routes</a>).</div>';
         return;
@@ -266,7 +302,7 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
     <div class="dr-title-row">
       <h3 class="dr-title">Possible routes</h3>
       <span class="dr-sub">Computer generated, not verified</span>
-      <?php if (!dr_public()): ?><span class="dr-mode-tag" title="Only Admin Mode sees this until the launch switch is turned on">Discovery mode</span><?php endif; ?>
+      <?= dr_tag_html() ?>
     </div>
     <div class="dr-summit-conf" id="dr-summit-conf"></div>
   </div>
@@ -275,7 +311,8 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
   <div id="dr-cards" class="dr-cards"><div class="dr-loading">Loading discovered routes...</div></div>
   <div class="dr-more">
     <span>None of these fit?</span>
-    <button type="button" class="btn btn-ghost btn-sm" disabled title="Next build step">Find more options</button>
+    <a class="btn btn-ghost btn-sm" href="find_routes.php?id=<?= (int)$summit['id'] ?>">See all routes found</a>
+    <button type="button" class="btn btn-ghost btn-sm" id="dr-none" hidden>None of these work</button>
     <?php if (canSeeBeta()): ?>
       <a class="btn btn-ghost btn-sm" href="gpx_editor.php?id=<?= (int)$summit['id'] ?>&amp;new=1">Draw my own</a>
       <span class="dr-more-hint">Or edit one of the routes above in the GPX editor, or upload a GPX file in the track box.</span>
@@ -302,27 +339,7 @@ function dr_summit_payload(PDO $db, $ref, $pace = 1.0) {
     if (!$pub) return ['ref' => $ref, 'status' => 'missing_file', 'routes' => []];
     $routes = [];
     foreach ($pub['shown'] as $rank => $i) {
-        $c = $pub['candidates'][$i] ?? null;
-        if (!$c) continue;
-        $route = $c['route'];
-        // Off-trail finish: no mapped way reaches the top, so the last stretch is a straight line to the summit.
-        $offtrail = (int)($c['offtrail_m'] ?? 0) > 0;
-        $rt_mi = 2 * $c['dist_m'] / 1609.344;
-        $routes[] = [
-            'no' => $i, 'rank' => $rank + 1, 'kind' => dr_start_kind($c), 'label' => dr_start_label($c),
-            'lat' => $c['lat'], 'lon' => $c['lon'], 'dist_m' => (int)$c['dist_m'], 'gain_m' => (int)$c['gain_m'],
-            'up_min' => (int)$c['time_min'],
-            // Same formula and pace as the summit page, on the round trip, so "Use this route" shows the same time afterwards
-            'rt_min' => (int)calculateHikeTime($rt_mi, $c['gain_m'] * 3.28084, $pace),
-            'offtrail_m' => (int)($c['offtrail_m'] ?? 0), 'sac' => (int)($c['sac'] ?? 0), 'driveup' => !empty($c['driveup']),
-            'confidence' => isset($c['confidence']) ? (int)$c['confidence'] : null, 'band' => dr_band($c['confidence'] ?? null),
-            'reasons' => $c['reasons'] ?? [], 'route' => $route, 'offtrail' => $offtrail,
-            'closed' => !empty($c['closed']) ? [
-                'lat' => $c['closed']['lat'], 'lon' => $c['closed']['lon'], 'label' => 'Paved road' . dr_road_suffix($c['closed']['road'] ?? ''),
-                'dist_m' => (int)$c['closed']['dist_m'], 'gain_m' => (int)$c['closed']['gain_m'],
-                'extra_min' => (int)$c['closed']['extra_min'], 'route' => $c['closed']['route'],
-            ] : null,
-        ];
+        if (isset($pub['candidates'][$i])) $routes[] = dr_route_view($pub['candidates'][$i], $i, $rank + 1, $pace);
     }
     return [
         'ref' => $ref, 'status' => $ds['status'], 'run_id' => (int)$ds['run_id'], 'summit' => $pub['summit'],
@@ -331,9 +348,90 @@ function dr_summit_payload(PDO $db, $ref, $pace = 1.0) {
     ];
 }
 
+/**
+ * One route as the panel and Find routes show it. $no: index in the run's candidates; $rank: number shown on the card.
+ */
+function dr_route_view(array $c, $no, $rank, $pace = 1.0) {
+    $rt_mi = 2 * $c['dist_m'] / 1609.344;
+    return [
+        'no' => $no, 'rank' => $rank, 'kind' => dr_start_kind($c), 'label' => dr_start_label($c),
+        'lat' => $c['lat'], 'lon' => $c['lon'], 'dist_m' => (int)$c['dist_m'], 'gain_m' => (int)$c['gain_m'],
+        'up_min' => (int)$c['time_min'],
+        // Same formula and pace as the summit page, on the round trip, so "Use this route" shows the same time afterwards
+        'rt_min' => (int)calculateHikeTime($rt_mi, $c['gain_m'] * 3.28084, $pace),
+        'offtrail_m' => (int)($c['offtrail_m'] ?? 0), 'sac' => (int)($c['sac'] ?? 0), 'driveup' => !empty($c['driveup']),
+        'confidence' => isset($c['confidence']) ? (int)$c['confidence'] : null, 'band' => dr_band($c['confidence'] ?? null),
+        'reasons' => $c['reasons'] ?? [], 'route' => $c['route'],
+        // Off-trail finish: no mapped way reaches the top, so the last stretch is a straight line to the summit.
+        'offtrail' => (int)($c['offtrail_m'] ?? 0) > 0,
+        'check' => dr_map_check($c),
+        'closed' => !empty($c['closed']) ? [
+            'lat' => $c['closed']['lat'], 'lon' => $c['closed']['lon'], 'label' => 'Paved road' . dr_road_suffix($c['closed']['road'] ?? ''),
+            'dist_m' => (int)$c['closed']['dist_m'], 'gain_m' => (int)$c['closed']['gain_m'],
+            'extra_min' => (int)$c['closed']['extra_min'], 'route' => $c['closed']['route'],
+        ] : null,
+    ];
+}
+
+/**
+ * Map check (Chris, 2026-12-13): does the route work on the map, whether or not it is where people usually start?
+ * The confidence score answers "is this the usual start"; this answers "can you park, drive there and walk to the top".
+ * Each item: [true = yes, false = no, null = the map cannot tell, text]. Summary: 'pass', 'unknown' or 'fail'.
+ */
+function dr_map_check(array $c) {
+    $pk = $c['pk_m'] ?? null;
+    if (!empty($c['lot']) || ($pk !== null && $pk <= 150)) $park = [true, 'Mapped parking at the start'];
+    elseif ($pk !== null && $pk <= 400)                      $park = [true, 'Mapped parking ' . (int)$pk . ' m from the start'];
+    else                                                     $park = [null, 'No mapped parking: roadside, or a lot not on the map'];
+
+    if (!empty($c['lot']))               $road = [true, 'Reached by road (mapped lot)'];
+    elseif (($c['cls'] ?? '') === 'paved') $road = [true, 'Starts on a paved road'];
+    elseif (($c['car'] ?? null) === 'ok') $road = [true, 'Dirt road a car can reach on the map'];
+    else                                 $road = [null, 'Dirt road: gates and closures are not on the map'];
+
+    $off = (int)($c['offtrail_m'] ?? 0);
+    $top = $off > 120 ? [false, 'Last ' . $off . ' m off trail: no mapped path to the top'] : [true, 'Mapped path all the way to the top'];
+
+    $items = ['park' => $park, 'road' => $road, 'top' => $top];
+    $vals = array_column($items, 0);
+    $sum = in_array(false, $vals, true) ? 'fail' : (in_array(null, $vals, true) ? 'unknown' : 'pass');
+    return ['summary' => $sum, 'yes' => count(array_filter($vals, fn($v) => $v === true)), 'of' => count($items),
+            'items' => array_map(fn($x) => ['ok' => $x[0], 'text' => $x[1]], $items)];
+}
+
+/* ───────────────────────── Find routes (live searches) ───────────────────────── */
+
+/** Latest Find routes search of one user for one summit: sota_discovered/live/<summit>_<CALLSIGN>.json.gz */
+function dr_live_path($summit_id, $callsign) {
+    return dr_store_dir() . '/live/' . (int)$summit_id . '_' . preg_replace('/[^A-Z0-9]/', '', strtoupper((string)$callsign)) . '.json.gz';
+}
+
+function dr_live_save($summit_id, $callsign, array $d) {
+    $f = dr_live_path($summit_id, $callsign);
+    if (!is_dir(dirname($f)) && !@mkdir(dirname($f), 0750, true)) return false;
+    return @file_put_contents($f, gzencode(json_encode($d), 6)) !== false;
+}
+
+function dr_live_load($summit_id, $callsign) {
+    $raw = @file_get_contents(dr_live_path($summit_id, $callsign));
+    if ($raw === false) return null;
+    $j = json_decode((string)@gzdecode($raw), true);
+    return is_array($j) && !empty($j['ok']) ? $j : null;
+}
+
+/** One route of the user's latest Find routes search, as GPX editor segments, or null. */
+function dr_editor_live_route(array $summit, $callsign, $no) {
+    if (!dr_can_see()) return null;
+    $d = dr_live_load($summit['id'], $callsign);
+    $c = $d['candidates'][(int)$no] ?? null;
+    if (!$c) return null;
+    $pts = array_map(fn($p) => [round((float)$p[0], 6), round((float)$p[1], 6), isset($p[2]) ? (float)$p[2] : null, null], dr_route_points($d, $c));
+    return ['label' => 'Found route: ' . dr_start_label($c), 'segs' => [$pts]];
+}
+
 /** Votes on one summit's routes: counts for everyone, plus this user's own and this dashboard's use. */
 function dr_votes(PDO $db, $ref, $run_id, $callsign, $group_id) {
-    $out = ['counts' => [], 'mine' => [], 'used' => null, 'confirmed' => false];
+    $out = ['counts' => [], 'mine' => [], 'used' => null, 'confirmed' => false, 'none' => null];
     $st = $db->prepare("SELECT route_no, verdict, callsign, planning_group_id, created_at FROM discovered_route_votes WHERE sota_ref = ? AND run_id = ? ORDER BY id");
     $st->execute([$ref, $run_id]);
     foreach ($st->fetchAll() as $v) {
@@ -343,6 +441,7 @@ function dr_votes(PDO $db, $ref, $run_id, $callsign, $group_id) {
             if (strcasecmp($v['callsign'], $callsign) === 0) $out['mine'][$no] = $v['verdict'];
         } elseif ((int)$v['planning_group_id'] === (int)$group_id) {
             if ($v['verdict'] === 'used') { $out['used'] = ['no' => $no, 'by' => $v['callsign'], 'at' => $v['created_at']]; $out['confirmed'] = false; }
+            if ($v['verdict'] === 'none_viable') $out['none'] = ['by' => $v['callsign'], 'at' => $v['created_at']];
             if ($v['verdict'] === 'confirmed' && $out['used'] && $out['used']['no'] === $no) $out['confirmed'] = ['by' => $v['callsign'], 'at' => $v['created_at']];
         }
     }
@@ -389,4 +488,32 @@ function dr_route_gpx(array $pub, array $c, $no) {
             . (isset($p[2]) && $p[2] !== null ? '<ele>' . (int)$p[2] . '</ele>' : '') . "</trkpt>\n";
     }
     return $x . "</trkseg></trk>\n</gpx>\n";
+}
+
+/**
+ * Summits on a dashboard list that show the VERIFY pill (Chris, 2026-12-20): routes were found for them, the dashboard
+ * has no track or hand-entered distance for them yet, and nobody on the dashboard has used a found route or marked
+ * "none of these work". Worked out on every page load, never stored: production shares the database and has no
+ * such status. Only while the panel is on (Admin Mode Discovery mode, beta testers with the beta switch, or launch).
+ */
+function dr_verify_ids(PDO $db, array $summits, $group_id) {
+    dr_db($db);
+    if (!dr_panel_on()) return [];
+    $byRef = [];
+    foreach ($summits as $s) {
+        if (empty($s['sota_ref']) || !empty($s['gpx_file_path']) || (float)($s['hike_distance_mi'] ?? 0) > 0) continue;
+        $byRef[strtoupper($s['sota_ref'])][] = (int)$s['id'];
+    }
+    if (!$byRef) return [];
+    $refs = array_keys($byRef);
+    $ph = implode(',', array_fill(0, count($refs), '?'));
+    try {
+        $st = $db->prepare("SELECT ds.sota_ref FROM discovered_summits ds WHERE ds.status = 'found' AND ds.sota_ref IN ($ph)
+                            AND NOT EXISTS (SELECT 1 FROM discovered_route_votes v WHERE v.sota_ref = ds.sota_ref AND v.planning_group_id = ?
+                                            AND v.verdict IN ('used', 'none_viable'))");
+        $st->execute(array_merge($refs, [(int)$group_id]));
+    } catch (Throwable $e) { return []; }   // tables not there: no pills
+    $ids = [];
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ref) foreach ($byRef[$ref] as $id) $ids[$id] = true;
+    return $ids;
 }

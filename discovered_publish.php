@@ -26,6 +26,12 @@ $db = getDbConnection();
 @set_time_limit(600);
 
 $result = null; $resultRun = null; $error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['beta_switch']) && !isCrossSiteRequest()) {
+    $db->prepare("INSERT INTO app_settings (setting_key, setting_value) VALUES ('discovered_routes_beta', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")
+       ->execute([$_POST['beta_switch'] === '1' ? '1' : '0']);
+    logActivity($db, 'discovered_beta', 'Discovered routes beta switch ' . ($_POST['beta_switch'] === '1' ? 'on' : 'off'));
+    header('Location: discovered_publish.php'); exit;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['publish_run'])) {
     $resultRun = (int)$_POST['publish_run'];
     try { $result = dr_publish_run($db, $resultRun, getCurrentCallsign()); }
@@ -117,6 +123,12 @@ td { padding:0.45rem 0.5rem; border-bottom:1px solid var(--bg-2); vertical-align
   <div class="msg msg-info">
     Launch switch <span class="mono">discovered_routes_public</span>: <strong><?= $public ? 'ON (everyone sees discovered routes)' : 'Off' ?></strong>.
     <?php if (!$public): ?>Only Admin Mode sees the panel, and only while "Discovery mode" is on (user menu on a summit page). It is turned on at Four Days in May 2027.<?php endif; ?>
+  </div>
+
+  <div class="msg <?= dr_beta() ? 'msg-success' : 'msg-info' ?>">
+    <span>Beta switch <span class="mono">discovered_routes_beta</span>: <strong><?= dr_beta() ? 'ON: beta testers see Find routes and the panel (summits with no hike data of their own)' : 'Off: beta testers see nothing' ?></strong></span>
+    <form method="post" style="display:inline"><input type="hidden" name="beta_switch" value="<?= dr_beta() ? '0' : '1' ?>">
+      <button class="btn btn-ghost btn-sm" type="submit"><?= dr_beta() ? 'Turn off' : 'Turn on for beta testers' ?></button></form>
   </div>
 
   <?php if (!$tablesOk): ?>

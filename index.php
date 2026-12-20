@@ -4,6 +4,7 @@ error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
 require_once 'config.php';
+require_once 'discovered_routes_lib.php';   // VERIFY pill for summits with found routes (beta testers, Admin Mode Discovery mode)
 session_start();
 requireLogin();
 
@@ -398,6 +399,7 @@ $stmt = $db->prepare("
 ");
 $stmt->execute([$current_group['id'], $current_group['id'], $current_group['id']]);
 $summits = $stmt->fetchAll();
+$dr_verify = dr_verify_ids($db, $summits, $current_group['id']);
 
 // The SQL groups rows by stored status, but "Ready" is shown only when a summit has
 // complete planning data (see dashboard_is_ready). Re-group by what is displayed so
@@ -516,7 +518,9 @@ if (!empty($missing_member_ids)) {
         WHERE s.id IN ($ph) AND s.planning_group_id = ?
     ");
     $stmt->execute(array_merge([$current_group['id'], $current_group['id']], $missing_member_ids, [$current_group['id']]));
-    foreach ($stmt->fetchAll() as $s) $summits_by_id[$s['id']] = $s;
+    $extra = $stmt->fetchAll();
+    foreach ($extra as $s) $summits_by_id[$s['id']] = $s;
+    $dr_verify += dr_verify_ids($db, $extra, $current_group['id']);   // route members hidden by a filter but shown under their route
 }
 
 // Renders one <tr> (+ its mobile stats cell) for a summit row, shared by both
@@ -699,7 +703,9 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
             <?php endif; ?>
         </td>
         <td class="td-status">
-            <?php if ($summit['status'] === 'activated'): ?>
+            <?php if (isset($GLOBALS['dr_verify'][$summit['id']]) && in_array($summit['status'], ['nominated', 'researched', 'activated'], true) && !($summit['status'] === 'activated' && $activated_this_year)): ?>
+                <span class="badge badge-verify" title="Routes were found for this summit. Open it to pick one.">Verify</span>
+            <?php elseif ($summit['status'] === 'activated'): ?>
                 <?php if ($activated_this_year): ?>
                     <span class="badge badge-activated">Activated <?= date('Y', strtotime($summit['last_activated_date'])) ?></span>
                 <?php elseif ($row_class !== '' && strpos($row_class, 'row-ready') !== false): ?>
@@ -1216,6 +1222,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
     .badge-hard        { background: var(--red-bg);    color: var(--red); }
     .badge-drive-up    { background: var(--blue-bg);   color: var(--blue); }
     .badge-nominated   { background: var(--blue-bg);   color: var(--blue); }
+    .badge-verify      { background: var(--blue);      color: #fff; }   /* found routes waiting for a pick (dr_verify_ids) */
     .badge-researched  { background: var(--orange-bg); color: var(--orange); }
     .badge-ready       { background: var(--green-bg);  color: var(--green); }
     .badge-activated   { background: var(--gray-bg);   color: var(--gray-badge); }

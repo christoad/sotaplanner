@@ -739,7 +739,7 @@ function td_summit_conf(array $kept, array $idx) {
     foreach ($idx as $i) $ps[] = min(0.9999, max(0.0001, $kept[$i]['confidence'] / 100));
     rsort($ps);
     $lg = fn($p) => log($p / (1 - $p));
-    $z = 0.91 + 0.31 * $lg($ps[0]) + 0.50 * $lg(max($ps[1] ?? 0.001, 0.001));
+    $z = 0.88 + 0.34 * $lg($ps[0]) + 0.36 * $lg(max($ps[1] ?? 0.001, 0.001));   // refit 2026-12-13 on runs 21 to 26 with the v5 route scores
     return (int)round(100 / (1 + exp(-$z)));
 }
 
@@ -787,7 +787,7 @@ function td_max_sac(array $r, $startIdx) {
 }
 
 /**
- * Score every route of one summit (sorted quickest first). Adds 'driveup', 'pk_m' / 'pkT_m' (nearest mapped
+ * Score every route of one summit (sorted quickest first). Adds 'driveup', 'unranked', 'pk_m' / 'pkT_m' (nearest mapped
  * parking or trailhead, OpenStreetMap list via parking_lib.php; 5000 = none within 5 km), 'confidence' and 'reasons'.
  * Used by td_discover() and to rescore saved runs without searching again.
  */
@@ -795,12 +795,12 @@ function td_score_candidates(array &$kept, $slat, $slon, $max_km = 8) {
     $pk = pk_near($slat, $slon, (int)(($max_km + 3) * 1000));
     $fastest = null;
     foreach ($kept as $k) {
-        $du = $k['cls'] === 'dirt' && $k['dist_m'] < 400;
-        if (!$du) $fastest = $fastest === null ? max(1, (int)$k['time_min']) : min($fastest, max(1, (int)$k['time_min']));
+        if (!td_unranked($k)) $fastest = $fastest === null ? max(1, (int)$k['time_min']) : min($fastest, max(1, (int)$k['time_min']));
     }
     $rank = 0;
-    foreach ($kept as &$k) {   // dirt roads that reach the summit are not ranked
+    foreach ($kept as &$k) {
         $k['driveup'] = $k['cls'] === 'dirt' && $k['dist_m'] < 400;
+        $k['unranked'] = td_unranked($k);
         if ($pk['ok']) {
             $n  = pk_nearest($pk['points'], $k['lat'], $k['lon'], null, 5000);
             $nt = pk_nearest($pk['points'], $k['lat'], $k['lon'], 'T', 5000);
@@ -809,59 +809,73 @@ function td_score_candidates(array &$kept, $slat, $slon, $max_km = 8) {
             $k['pk_m'] = null; $k['pkT_m'] = null;   // parking list unreachable: the score leaves it out
         }
         $rel = $fastest ? max(1, (int)$k['time_min']) / $fastest : 1;
-        [$k['confidence'], $k['reasons']] = td_confidence($k, $k['driveup'] ? 99 : $rank++, $rel);
+        [$k['confidence'], $k['reasons']] = td_confidence($k, $k['unranked'] ? null : $rank++, $rel);
     }
     unset($k);
 }
 
 /**
- * Route confidence (0 to 100): the estimated chance that this is a route people actually use, with
- * plain-English reasons. Logistic model refitted 2026-11-24 on test runs 11 to 14 (457 summits in W6/CT,
- * W4C/WM, GM/SS and OE/TI, 4,905 routes, search rings plus mapped parking; label: our start, or its gate-closed
- * parking spot, within 400 m of the community track's start). Cross-validated AUC 0.78; fitted on the other three
- * regions it scores GM/SS 0.77, OE/TI 0.72, W4C/WM 0.81, W6/CT 0.76. New since the 2026-11-21 model: how close to the summit the start was first found
- * (search ring), mapped trailheads (OSM trailhead tag), a lot no search ring reached, and SAC grade 3+ trails.
- * Paved starts now count slightly against a route because people in both test regions often park at the
- * end of a dirt road or at its gate. Fitting script: research/trail_discovery_fit.py (variant v3).
- * $rank: 0 = quickest route found, 1, 2 = next quickest, 99 = not ranked (dirt road to the summit).
- * $rel: this route's hike time divided by the quickest route's for the summit.
+ * Routes left out of the speed ranking, so they never become "the quickest" that every other route is measured
+ * against: a dirt road that ends within 400 m of the summit, or one that leaves under 20 minutes of hiking
+ * (2026-12-13, Waterman W6/CT-012: a ski area road 517 m and 10 minutes from the top, gated in real life but open
+ * on the map, made every real route "more than 2.5 times as long as the quickest"). Whether such a road is open is
+ * unknown, so the route is still shown and scored, just not used as the yardstick. Refit on runs 21 to 26: no loss.
+ */
+function td_unranked(array $c) {
+    return $c['cls'] === 'dirt' && ((int)$c['dist_m'] < 400 || (int)$c['time_min'] < 20);
+}
+
+/**
+ * Route confidence (0 to 100): the estimated chance that this is where people actually start, with
+ * plain-English reasons. The page calls it "Usual start". Logistic model refitted 2026-12-13 on runs 21 to 26
+ * (559 summits in W6/CT, W4C/WM, GM/SS, OE/TI, LA/OL, LA/BU, 5,980 routes, with the car check; label: our start,
+ * or its gate-closed parking spot, within 400 m of the community track's start). Cross-validated AUC 0.788
+ * (the 2026-11-24 model with rank steps: 0.782 on the same data).
+ * New (Chris, 2026-12-13, "smoother ranking"): speed counts smoothly. Each place down the quickest-first order
+ * costs a little less than the one before (log of rank), plus a small term for how much slower than the quickest
+ * the route is, instead of a bonus for the top 3 only. Fitting script: research/trail_discovery_fit.py (variant v5).
+ * $rank: 0 = quickest route found, 1, 2, ...; null = not ranked (td_unranked()).
+ * $rel: this route's hike time divided by the quickest ranked route's for the summit.
  */
 function td_confidence(array $c, $rank = 3, $rel = 1.0) {
     $why = [];
-    $z = -3.70;
-    if ($rank === 0)      { $z += 1.19; $why[] = '+ quickest route found'; }
-    elseif ($rank === 1)  { $z += 1.13; $why[] = '+ second quickest route'; }
-    elseif ($rank === 2)  { $z += 0.56; $why[] = 'third quickest route'; }
-    elseif ($rank === 99) { $z += 1.07; $why[] = 'dirt road reaches the summit: road access unknown'; }
+    $z = -2.02;
+    if ($rank === null) {
+        $z -= 0.24;
+        $why[] = $c['dist_m'] < 400 ? 'dirt road reaches the summit: road access unknown' : 'dirt road comes within 20 minutes of the summit: road access unknown';
+    } else {
+        $z -= 0.83 * log(1 + min($rank, 15)) + 0.14 * log(min(max($rel, 1), 3));
+        if ($rank === 0) $why[] = '+ quickest route found';
+        elseif ($rel <= 1.25) $why[] = 'only ' . max(1, (int)round(($rel - 1) * 100)) . '% slower than the quickest route';
+        elseif ($rel > 2.5) $why[] = '- more than 2.5 times as long as the quickest route here';
+        else $why[] = '- ' . (int)round(($rel - 1) * 100) . '% slower than the quickest route';
+    }
     $h = (int)$c['hits'];
-    $z += 1.73 * log(1 + min($h, 200)) / 5;
+    $z += 1.38 * log(1 + min($h, 200)) / 5;
     if ($h >= 10) $why[] = '+ ' . $h . ' probes led here';
     elseif ($h <= 2) $why[] = '- only ' . $h . ' probe' . ($h === 1 ? '' : 's') . ' led here';
     $ring = (float)($c['first_ring_km'] ?? 8);
-    if ($ring <= 0.75)     { $z += 0.40; $why[] = '+ start found within 0.75 km of the summit'; }
-    elseif ($ring <= 1.5)  { $z += 0.16; $why[] = '+ start found within 1.5 km of the summit'; }
-    elseif ($ring >= 4)    { $z -= 0.39; $why[] = '- start first found ' . $ring . ' km or more from the summit'; }
+    if ($ring <= 0.75)     { $z += 0.48; $why[] = '+ start found within 0.75 km of the summit'; }
+    elseif ($ring <= 1.5)  { $z += 0.18; $why[] = '+ start found within 1.5 km of the summit'; }
+    elseif ($ring >= 4)    { $z -= 0.32; $why[] = '- start first found ' . $ring . ' km or more from the summit'; }
     $lotK = $c['lot']['k'] ?? '';
     if ($lotK === 'T') { $z += 0.48; $why[] = '+ mapped trailhead'; }
-    if ($lotK !== '' && $h <= 1) $z += 0.14;
-    if ((int)($c['sac'] ?? 0) >= 3) { $z += 0.23; $why[] = '+ graded mountain trail (SAC 3 or harder)'; }
+    if ($lotK !== '' && $h <= 1) $z += 0.29;
+    if ((int)($c['sac'] ?? 0) >= 3) { $z += 0.08; $why[] = 'graded mountain trail (SAC 3 or harder)'; }
     $ev = $c['ev_start_m'] ?? null;
-    if ($ev !== null && $ev < 100) { $z += 0.98; $why[] = '+ a community track for a nearby summit starts here'; }
-    if (($c['ev_trail_pct'] ?? 0) >= 75) { $z += 0.22; $why[] = '+ most of the hike follows community tracks'; }
+    if ($ev !== null && $ev < 100) { $z += 0.82; $why[] = '+ a community track for a nearby summit starts here'; }
+    if (($c['ev_trail_pct'] ?? 0) >= 75) { $z += 0.32; $why[] = '+ most of the hike follows community tracks'; }
     if (!isset($c['ev_tracks']) || !$c['ev_tracks']) $why[] = 'no community tracks nearby to compare with';
     $pkm = $c['pk_m'] ?? null;
     if ($pkm !== null) {
-        if ($pkm <= 150)     { $z += 1.64; $why[] = '+ starts at mapped parking (' . $pkm . ' m)'; }
-        elseif ($pkm <= 400) { $z += 1.28; $why[] = '+ mapped parking ' . $pkm . ' m away'; }
+        if ($pkm <= 150)     { $z += 1.48; $why[] = '+ starts at mapped parking (' . $pkm . ' m)'; }
+        elseif ($pkm <= 400) { $z += 1.61; $why[] = '+ mapped parking ' . $pkm . ' m away'; }
         else                 { $why[] = 'no mapped parking within 400 m'; }
     }
-    if ($c['cls'] === 'paved') $z -= 0.35;
-    if ((int)($c['summit_gap_m'] ?? 0) > 120) { $z -= 0.34; $why[] = '- no mapped way to the very top'; }
+    if ($c['cls'] === 'paved') $z -= 0.36;
+    if ((int)($c['summit_gap_m'] ?? 0) > 120) { $z -= 0.47; $why[] = '- no mapped way to the very top'; }
     if (!empty($c['car_blocked'])) $why[] = 'the dirt road beyond this spot is closed to cars on the map, so the hike starts here';
-    if ((int)$c['time_min'] < 45) $z += 0.02;
-    if ($rel > 2.5)      { $z -= 0.27; $why[] = '- more than 2.5 times as long as the quickest route here'; }
-    elseif ($rel > 1.5)  { $z += 0.07; }
-    if ((int)$c['time_min'] > 240 && $rel > 1.2) { $z -= 0.57; $why[] = '- over 4 hours and much slower than the quickest route here'; }
+    if ((int)$c['time_min'] > 240 && $rel > 1.2) { $z -= 0.42; $why[] = '- over 4 hours and much slower than the quickest route here'; }
     return [(int)round(100 / (1 + exp(-$z))), $why];
 }
 

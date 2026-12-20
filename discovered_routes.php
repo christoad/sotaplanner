@@ -7,11 +7,13 @@
  *   POST action=vote     ref, run, route, verdict (viable | not_viable | clear)
  *   POST action=use      summit_id, ref, run, route   (writes the dashboard's own GPX and fills in hike data)
  *   POST action=confirm  summit_id, ref, run, route   ("Looks right": clears "review required")
+ *   POST action=none | none_undo  summit_id, ref      ("None of these work" for this dashboard: takes the summit off VERIFY)
  *   GET  ?action=mode&on=0|1&back=URL         Admin Mode's Discovery mode switch, then back to the page
  */
 require_once 'config.php';
 require_once 'summit_changelog_lib.php';
 require_once 'parking_lib.php';
+require_once 'gpx_edit_lib.php';
 require_once 'discovered_routes_lib.php';
 session_start();
 requireLogin();
@@ -101,6 +103,21 @@ if ($action === 'get') {
 /* ───────────────────────── writes ───────────────────────── */
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') dr_fail('POST required', 405);
+
+// "None of these work" for this dashboard (or undo it): takes the summit off VERIFY, it stays Needs Research.
+if ($action === 'none' || $action === 'none_undo') {
+    if (isCrossSiteRequest()) dr_fail('Refused', 403);
+    $s = dr_own_summit($db, $_POST['summit_id'] ?? 0, $ref, $current_group);
+    $db->prepare("DELETE FROM discovered_route_votes WHERE sota_ref = ? AND planning_group_id = ? AND verdict = 'none_viable'")
+       ->execute([$ref, $current_group['id']]);
+    $pubRun = (int)$db->query("SELECT run_id FROM discovered_summits WHERE sota_ref = " . $db->quote($ref))->fetchColumn();
+    if ($action === 'none') {
+        $db->prepare("INSERT INTO discovered_route_votes (sota_ref, run_id, route_no, callsign, planning_group_id, verdict) VALUES (?, ?, -1, ?, ?, 'none_viable')")
+           ->execute([$ref, $pubRun, $callsign, $current_group['id']]);
+    }
+    summit_log_event($db, (int)$s['id'], 'Discovered route', '', $action === 'none' ? 'None of the found routes work' : 'Undid "none of the found routes work"');
+    dr_out(['ok' => true, 'votes' => dr_votes($db, $ref, $pubRun, $callsign, $current_group['id'])]);
+}
 $run = (int)($_POST['run'] ?? 0);
 $no  = (int)($_POST['route'] ?? -1);
 
@@ -150,9 +167,11 @@ if ($action === 'use') {
     if (!$g) { @unlink($path); dr_fail('Could not read the route back', 500); }
 
     summit_log_watch($db, (int)$s['id']);   // records the hike data and starting point changes when this request ends
+    ge_history_note_current($db, (int)$s['id'], $gid);   // the track in use stays in the track box list (files are never deleted)
+    $label = 'Discovered route ' . ($route['rank_shown'] ?: $no + 1) . ' (' . $route['start_name'] . ')';
     try {
         $db->beginTransaction();
-        $old = $db->prepare("SELECT filename, file_path, from_global_library FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
+        $old = $db->prepare("SELECT 1 FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
         $old->execute([(int)$s['id'], $gid]);
         $old = $old->fetch();
         $db->prepare("DELETE FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?")->execute([(int)$s['id'], $gid]);
@@ -187,11 +206,8 @@ if ($action === 'use') {
         @unlink($path);
         dr_fail('Database error: ' . $e->getMessage(), 500);
     }
-    // Only an earlier discovered route's file is removed. Uploaded tracks and library files are left on disk.
-    if ($old && empty($old['from_global_library']) && strpos((string)$old['filename'], 'disc_') === 0 && is_file($old['file_path'])) {
-        @unlink($old['file_path']);
-    }
-    $label = 'Discovered route ' . ($route['rank_shown'] ?: $no + 1) . ' (' . $route['start_name'] . ')';
+    ge_history_add((int)$s['id'], $gid, ['label' => $label, 'kind' => 'upload', 'file_path' => $path, 'filename' => $filename,
+                                         'points' => (int)$g['num_points'], 'km' => round((float)$g['total_distance'], 2)]);
     summit_log_event($db, (int)$s['id'], 'GPX track', $old ? 'Track present' : '', $label);
     logActivity($db, 'Discovered route used', $s['name'], $ref, $current_group['name'] ?? '');
     dr_out(['ok' => true]);

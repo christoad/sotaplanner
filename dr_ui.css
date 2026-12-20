@@ -19,7 +19,7 @@
 }
 .dr-level-high   { background: var(--green-bg);  color: var(--green); }
 .dr-level-medium { background: var(--orange-bg); color: oklch(48% 0.13 58); }
-.dr-level-low    { background: var(--red-bg);    color: var(--red); }
+.dr-level-low    { background: var(--gray-bg, oklch(93% 0.01 200)); color: var(--ink-3); }   /* Low is 'less common', not 'bad': red belongs to Map check problems */
 .dr-notice {
   font-size: 0.82rem; padding: 0.55rem 0.75rem; border-radius: var(--r-md); margin-bottom: 0.6rem;
   display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
@@ -95,3 +95,40 @@
 .dr-legend-lead { color: var(--ink-2); font-weight: 500; }
 .dr-edit { align-self: center; padding: 0.4rem 0.6rem; margin: -0.3rem 0 -0.2rem; font-size: 0.76rem; color: var(--ink-3); text-decoration: underline; text-underline-offset: 2px; }
 .dr-edit:hover { color: var(--ink); }
+/* Map check (2026-12-13): does the route work on the map (parking, a road a car can reach, a path to the top) */
+.dr-check { font-size: 0.75rem; color: var(--ink-2); }
+.dr-check summary { cursor: pointer; font-weight: 600; list-style: none; display: inline-flex; align-items: center; gap: 0.35rem; }
+.dr-check summary::-webkit-details-marker { display: none; }
+.dr-check summary::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-4); flex-shrink: 0; }
+.dr-check summary::after { content: ""; width: 5px; height: 5px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(45deg); margin: -3px 0 0 2px; }
+.dr-check[open] summary::after { transform: rotate(-135deg); margin-top: 3px; }
+.dr-check-pass summary { color: var(--green); }
+.dr-check-pass summary::before { background: var(--green); }
+.dr-check-unknown summary { color: oklch(46% 0.12 58); }
+.dr-check-unknown summary::before { background: var(--orange); }
+.dr-check-fail summary { color: var(--red); }
+.dr-check-fail summary::before { background: var(--red); }
+.dr-check ul { list-style: none; margin: 0.3rem 0 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.dr-check li { position: relative; padding-left: 1rem; line-height: 1.35; }
+.dr-check li::before { content: ""; position: absolute; left: 0.1rem; top: 0.38em; width: 7px; height: 7px; border-radius: 50%; }
+.dr-ck-ok::before { background: var(--green); }
+.dr-ck-unk::before { background: var(--orange); }
+.dr-ck-no::before { background: var(--red); }
+.dr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Status dot before each route name (DRUI.dot) */
+.dr-card-name { display: inline-flex; align-items: center; gap: 0.4rem; }
+.dr-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--border-2); }
+.dr-dot-pass    { background: var(--green); }
+.dr-dot-unknown { background: var(--orange); }
+.dr-dot-fail    { background: var(--red); }
+
+/* Summit line above the cards (DRUI.summitLevel) */
+.dr-summit-level { font-weight: 600; }
+.dr-summit-level-high { color: var(--green); }
+.dr-summit-level-medium { color: oklch(48% 0.13 58); }
+.dr-summit-level-low { color: var(--ink-3); }
+.dr-pct { color: var(--ink-3); font-size: 0.85em; }
+
+/* .btn sets display, which would beat the hidden attribute */
+.dr-more [hidden] { display: none; }

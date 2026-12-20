@@ -1,19 +1,57 @@
 /* Discovered routes panel on the summit page. Config in window.DR_CFG (discovered_routes_lib.php, dr_render_panel()).
  * Loads the summit's 3 shown routes from discovered_routes.php, draws them on the page's main map and lets the user
- * vote (Looks viable / Not viable) and pick one (Use this route). Keeps to itself: no globals besides DR. */
-(function () {
-  var C = window.DR_CFG;
-  if (!C || !document.getElementById('dr-panel')) return;
-  var COLORS = ['#7B4FB0', '#2F6DB5', '#2E8A5A'];   // purple, blue, green: none close to the page's brown community track
-  var LEVEL = { high: 'High', medium: 'Medium', low: 'Low' };
-  var data = null, map = null, layers = {}, active = null, confirmUse = null;
-  var el = function (id) { return document.getElementById(id); };
-
+ * vote (Looks viable / Not viable) and pick one (Use this route). Globals: DRUI (card pieces shared with find_routes.js). */
+window.DRUI = (function () {
+  // Words, not numbers (Chris, 2026-12-20: percentages read as low and negative even for good routes).
+  // The score says how likely people start here, not whether the route works: Low is "less common", never "bad".
+  var LEVEL = { high: 'Usual start: likely', medium: 'Usual start: maybe', low: 'Less common start' };
+  var SUMMIT = { high: 'One of these is probably the usual start', medium: 'One of these may be the usual start', low: 'Not sure any of these is the usual start' };
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  // "Usual start": how likely people start here (the confidence score, as a word).
+  function level(band) {
+    if (!band) return '';
+    return '<span class="dr-level dr-level-' + band + '" title="How likely this is where people usually start, learned from recorded tracks">' + LEVEL[band] + '</span>';
+  }
+  function summitLevel(band) { return band ? '<span class="dr-summit-level dr-summit-level-' + band + '">' + SUMMIT[band] + '</span>' : ''; }
+  // "Why this rating": the reasons behind the score; Admin Mode also sees the score itself, for tuning.
+  function why(reasons, conf, showPct) {
+    var items = (reasons || []).slice();
+    if (showPct && conf != null) items.unshift('Score: ' + conf + '%');
+    return items.length ? '<details class="dr-why"><summary>Why this rating</summary><ul>' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></details>' : '';
+  }
+  // Map check (dr_map_check() in discovered_routes_lib.php): parking, a road a car can reach, a path to the top.
+  function check(chk) {
+    if (!chk) return '';
+    var head = chk.summary === 'pass' ? 'Map check: all ' + chk.of + ' OK'
+      : chk.summary === 'fail' ? 'Map check: problem found'
+      : 'Map check: ' + chk.yes + ' of ' + chk.of + ' OK, rest unknown';
+    var items = Object.keys(chk.items).map(function (k) {
+      var it = chk.items[k], cls = it.ok === true ? 'ok' : it.ok === false ? 'no' : 'unk';
+      return '<li class="dr-ck-' + cls + '"><span class="dr-sr">' + (cls === 'ok' ? 'Yes: ' : cls === 'no' ? 'No: ' : 'Unknown: ') + '</span>' + esc(it.text) + '</li>';
+    }).join('');
+    return '<details class="dr-check dr-check-' + chk.summary + '"><summary>' + head + '</summary><ul>' + items + '</ul></details>';
+  }
+  // Status dot before the route name, colored by Map check: green all OK, amber something unknown, red a problem.
+  var DOT = { pass: 'Map check: all OK', unknown: 'Map check: some unknown', fail: 'Map check: problem found' };
+  function dot(chk) {
+    if (!chk) return '';
+    return '<span class="dr-dot dr-dot-' + chk.summary + '" role="img" aria-label="' + DOT[chk.summary] + '" title="' + DOT[chk.summary] + '"></span>';
+  }
+  return { esc: esc, level: level, summitLevel: summitLevel, why: why, check: check, dot: dot };
+})();
+
+(function () {
+  var C = window.DR_CFG;
+  if (!C || !document.getElementById('dr-panel')) return;
+  var COLORS = ['#7B4FB0', '#2F6DB5', '#2E8A5A'];   // purple, blue, green: none close to the page's brown community track
+  var data = null, map = null, layers = {}, active = null, confirmUse = null;
+  var el = function (id) { return document.getElementById(id); };
+
+  var esc = DRUI.esc;
   function dist(m) {
     return C.units === 'metric' ? (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km' : (m / 1609.344).toFixed(1) + ' mi';
   }
@@ -26,11 +64,7 @@
     var h = Math.floor(min / 60), m = min % 60;
     return h + ' h' + (m ? ' ' + m + ' min' : '');
   }
-  function level(band, conf) {
-    if (!band) return '';
-    return '<span class="dr-level dr-level-' + band + '">' + LEVEL[band] + '</span>' +
-      (data && data.god && conf != null ? ' <span style="font-size:0.72rem;color:var(--ink-3)">' + conf + '%</span>' : '');
-  }
+  function level(band) { return DRUI.level(band); }
 
   function post(params) {
     var body = new URLSearchParams(params);
@@ -159,10 +193,21 @@
         '<button type="button" class="btn btn-ghost btn-sm" id="dr-confirm">Looks right</button></div>';
     } else if (used && v.confirmed) {
       html = '<div class="dr-notice dr-notice-ok">This dashboard uses Route ' + used.rank + ', confirmed by ' + esc(v.confirmed.by) + '.</div>';
+    } else if (v.none) {
+      html = '<div class="dr-notice dr-notice-info"><span>' + esc(v.none.by) + ' marked none of these routes as working for this dashboard, so it no longer shows Verify.</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="dr-none-undo">Undo</button></div>';
     } else if (C.ownRoute) {
       html = '<div class="dr-notice dr-notice-info">This summit already has a route of its own (the brown line on the map). Discovered routes are shown next to it because Discovery mode is on.</div>';
     }
     n.innerHTML = html;
+    // "None of these work" (button in the row under the cards): only while this dashboard has no route in use and has not said so yet
+    var none = el('dr-none');
+    if (none) {
+      none.hidden = !!(v.none || used || C.ownRoute);
+      none.onclick = function () { setNone('none', none); };
+    }
+    var undo = el('dr-none-undo');
+    if (undo) undo.onclick = function () { setNone('none_undo', undo); };
     var b = el('dr-confirm');
     if (b) b.onclick = function () {
       b.disabled = true;
@@ -172,7 +217,15 @@
       });
     };
   }
-  function alertBox(msg) {
+  function setNone(action, btn) {
+    btn.disabled = true;
+    post({ action: action, ref: C.ref, summit_id: C.summitId }).then(function (j) {
+      btn.disabled = false;
+      if (!j.ok) { alertBox(j.error); return; }
+      data.votes = j.votes; renderNotice();
+    });
+  }
+    function alertBox(msg) {
     el('dr-notice').innerHTML = '<div class="dr-notice dr-notice-review">' + esc(msg || 'Something went wrong.') + '</div>';
   }
   function renderCards() {
@@ -188,18 +241,17 @@
       if (r.near_lot) lines.push('<div class="dr-line">' + (r.near_lot.k === 'T' ? 'Mapped trailhead' : 'Mapped parking') + (r.near_lot.name ? ' (' + esc(r.near_lot.name) + ')' : '') +
         ' ' + Math.round(r.near_lot.d) + ' m from this starting point, not on the route.</div>');
       if (r.closed) lines.push('<div class="dr-line">If the dirt road is gated: park at the ' + esc(r.closed.label.toLowerCase()) + ' and add about ' + dur(r.closed.extra_min) + ' each way.</div>');
-      var why = data.god && r.reasons && r.reasons.length
-        ? '<details class="dr-why"><summary>Why this score</summary><ul>' + r.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></details>' : '';
+      var why = data.god ? DRUI.why(r.reasons, r.confidence, true) : '';
       var useBtn;
       if (usedNo === r.no) useBtn = '<div class="dr-in-use">In use on this dashboard</div>';
       else if (confirmUse === i) useBtn = '<div class="dr-confirm-row"><span>' + (C.ownRoute || C.usingDiscovered ? 'Replace the current route?' : 'Fill in hike data from this route?') +
         '</span><span class="dr-confirm-btns"><button type="button" class="btn btn-primary btn-sm" data-act="use-yes">Yes, use it</button><button type="button" class="btn btn-ghost btn-sm" data-act="use-no">Cancel</button></span></div>';
       else useBtn = '<button type="button" class="btn btn-primary btn-sm dr-use" data-act="use">Use this route</button>';
       html += '<div class="dr-card' + (usedNo === r.no ? ' dr-used' : '') + (active === i ? ' dr-active' : '') + '" data-i="' + i + '" style="--dr-color:' + COLORS[i] + '">' +
-        '<div class="dr-card-top"><span class="dr-card-name" style="color:' + COLORS[i] + '">Route ' + r.rank + '</span>' + level(r.band, r.confidence) + '</div>' +
+        '<div class="dr-card-top"><span class="dr-card-name" style="color:' + COLORS[i] + '">' + DRUI.dot(r.check) + 'Route ' + r.rank + '</span>' + level(r.band, r.confidence) + '</div>' +
         '<div class="dr-start">' + esc(r.label) + '</div>' +
         '<div class="dr-stats"><span><b>' + dist(r.dist_m * 2) + '</b> round trip</span><span><b>' + climb(r.gain_m) + '</b> climb</span><span><b>' + dur(r.rt_min) + '</b> hike</span></div>' +
-        lines.join('') + why +
+        DRUI.check(r.check) + lines.join('') + why +
         '<div class="dr-actions">' +
           '<div class="dr-votes">' +
             '<button type="button" class="dr-vote dr-yes" data-act="viable" aria-pressed="' + (mine === 'viable') + '">Looks viable' + (cnt.viable ? ' <span class="dr-count">' + cnt.viable + '</span>' : '') + '</button>' +
@@ -251,7 +303,7 @@
         el('dr-cards').innerHTML = '<div class="dr-empty">' + (j.status === 'none' ? 'Trail discovery searched this summit and found no route to a road or parking spot. It stays Needs Research.' : 'No discovered routes for this summit.') + '</div>';
         return;
       }
-      if (j.band) el('dr-summit-conf').innerHTML = 'Summit confidence ' + level(j.band, j.confidence);
+      if (j.band) el('dr-summit-conf').innerHTML = DRUI.summitLevel(j.band) + (j.god && j.confidence != null ? ' <span class="dr-pct">(' + j.confidence + '%)</span>' : '');
       renderNotice();
       renderCards();
       whenMap(drawMap);

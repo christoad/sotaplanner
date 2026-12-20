@@ -2215,6 +2215,15 @@ if ($tl_show) {
               </span>
             </a>
           <?php endif; ?>
+          <?php if (dr_panel_on() && !empty($summit['sota_ref'])): // Find routes (find_routes.php): Admin Mode Discovery mode until launch ?>
+            <a class="gx-draw" href="find_routes.php?id=<?= (int)$summit_id ?>" style="margin-top:0.5rem;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M8 13l2-3 2 2 2-3"/></svg>
+              <span>
+                <span class="gx-draw-t">Find routes automatically <span class="gx-beta"><?= dr_public() ? 'NEW' : (isAdminMode() ? 'DISCOVERY' : 'BETA') ?></span></span>
+                <span class="gx-draw-m">Searches the map for every way to the top. Change the search, compare the routes and pick one.</span>
+              </span>
+            </a>
+          <?php endif; ?>
         </div>
 
         <?php if ($gx_has): ?>

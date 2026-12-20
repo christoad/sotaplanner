@@ -43,6 +43,18 @@ def feats(r, variant):
         if variant == "v3":
             f["at_parking"] = r["pk_m"] <= 150
             f["parking_400"] = 150 < r["pk_m"] <= 400
+    if variant == "v5":   # 2026-12-13: smooth speed (log of rank, log of time relative to the quickest), no rank steps
+        unr = r["driveup"] == 1 or rk == 99
+        for k in ("rank0", "rank1", "rank2", "short"): f.pop(k)
+        f["driveup"] = unr
+        f["logrank"] = 0 if unr else math.log(1 + min(rk, 15))
+        f["logrel"] = 0 if unr else math.log(min(max(r["rel_time"], 1), 3))
+        f["long_slow"] = r["time_min"] > 240 and r["rel_time"] > 1.2
+        fr = float(r["first_ring_km"] or 8)
+        f["ring_near"] = fr <= 0.75; f["ring_1_5"] = 0.75 < fr <= 1.5; f["ring_far"] = fr >= 4
+        f["lot_T"] = r["lot_k"] == "T"; f["lot_alone"] = r["lot_k"] != "" and r["hits"] <= 1
+        f["sac3"] = r["sac"] not in ("", "0", "1", "2")
+        f["at_parking"] = r["pk_m"] <= 150; f["parking_400"] = 150 < r["pk_m"] <= 400
     if variant in ("rel+pk", "abs+pk", "final"):
         f["at_parking"] = r["pk_m"] <= 150
         f["at_trailhead"] = r["pkT_m"] <= 150
