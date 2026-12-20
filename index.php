@@ -330,16 +330,18 @@ if (!empty($active_difficulties)) {
 if (!empty($active_statuses)) {
     // Build conditions for active statuses (at least one must match)
     $status_conditions = [];
+    // An activation this year wins over the stored status, same as the badge and row color
+    $act_this_yr = "(s.last_activated_date IS NOT NULL AND YEAR(s.last_activated_date) = YEAR(UTC_TIMESTAMP()))";
     
     if (in_array('ready', $active_statuses)) {
         // "Ready" includes: ready status + any previously-activated summit (re-eligible in a new year)
-        $status_conditions[] = "(s.status = 'ready' OR (s.status = 'activated' AND (s.last_activated_date IS NULL OR YEAR(CONVERT_TZ(s.last_activated_date, '+00:00', '+00:00')) < YEAR(UTC_TIMESTAMP()))))";
+        $status_conditions[] = "(s.status IN ('ready', 'activated') AND NOT $act_this_yr)";
     }
     if (in_array('needs-research', $active_statuses)) {
-        $status_conditions[] = "s.status IN ('nominated', 'researched')";
+        $status_conditions[] = "(s.status IN ('nominated', 'researched') AND NOT $act_this_yr)";
     }
     if (in_array('activated-this-year', $active_statuses)) {
-        $status_conditions[] = "(s.status = 'activated' AND YEAR(CONVERT_TZ(s.last_activated_date, '+00:00', '+00:00')) = YEAR(UTC_TIMESTAMP()))";
+        $status_conditions[] = $act_this_yr;
     }
     
     if (!empty($status_conditions)) {
@@ -699,10 +701,10 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
             <?php endif; ?>
         </td>
         <td class="td-status">
-            <?php if ($summit['status'] === 'activated'): ?>
-                <?php if ($activated_this_year): ?>
-                    <span class="badge badge-activated">Activated <?= date('Y', strtotime($summit['last_activated_date'])) ?></span>
-                <?php elseif ($row_class !== '' && strpos($row_class, 'row-ready') !== false): ?>
+            <?php if ($activated_this_year): ?>
+                <span class="badge badge-activated">Activated <?= date('Y', strtotime($summit['last_activated_date'])) ?></span>
+            <?php elseif ($summit['status'] === 'activated'): ?>
+                <?php if ($row_class !== '' && strpos($row_class, 'row-ready') !== false): ?>
                     <span class="badge badge-ready">Ready</span>
                 <?php else: ?>
                     <span class="badge badge-nominated">Needs Research</span>

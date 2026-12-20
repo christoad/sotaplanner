@@ -77,10 +77,7 @@ foreach ($all_activations as $act) {
 // Update the summits table if we have data
 $updated = false;
 if ($most_recent_date) {
-    $update_stmt = $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated'
-                  WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)");
-    $update_stmt->execute([$most_recent_date, $most_recent_callsign, $summit_id, $most_recent_date]);
-    $updated = $update_stmt->rowCount() > 0;
+    $updated = markSummitActivated($db, $summit_id, $most_recent_date, $most_recent_callsign);
 }
 
 echo json_encode([

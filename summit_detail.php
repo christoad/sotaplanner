@@ -907,9 +907,7 @@ if ($current_group && !empty($summit['sota_ref'])) {
         if (!empty($sota_member_activations)) {
             $most_recent = $sota_member_activations[0];
             $new_date    = gmdate('Y-m-d', strtotime($most_recent['date']));
-            $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated'
-                          WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)")
-               ->execute([$new_date, $most_recent['callsign'], $summit_id, $new_date]);
+            markSummitActivated($db, $summit_id, $new_date, $most_recent['callsign']);
         }
     }
 }
