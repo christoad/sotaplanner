@@ -31,6 +31,8 @@ const TD_MIN_START_GAP  = 0.07;  // seconds between request starts: about 14/s (
 const TD_RING_STEPS_KM  = [0.75, 1.5, 2.5, 4, 6, 8, 10, 12];
 const TD_MAX_LOTS       = 160;   // parking source: most lots and trailheads routed per summit
 const TD_LOT_M          = 400;   // parking source: the lot is the start when the walking begins this close to it
+const TD_SEARCH_BUDGET  = 90;    // seconds for the search phase (rings and lots): in the high Alps BRouter spends its full 60 s on
+                                 // each route it cannot find, so one summit took 30+ minutes (HB/BE-001, 2026-12-20); past this, keep what was found
 const TD_EXTRA_LOTS     = 4;     // mapped lots re-routed besides the best 6 starts per road type (8 tried 2026-11-24: no gain)
 
 /* ───────────────────────── settings ───────────────────────── */
@@ -243,8 +245,9 @@ function td_parse_route($body) {
 /**
  * Route many point pairs in parallel. $jobs = [key => [[lat, lon], [lat, lon]]].
  * Returns [key => parsed route or ['ok' => false, 'error' => ...]].
+ * $deadline (microtime): after it no new request starts; the rest come back as 'time budget' errors.
  */
-function td_route_many(array $jobs, $profile = 'hiking-mountain') {
+function td_route_many(array $jobs, $profile = 'hiking-mountain', $deadline = null) {
     $out = [];
     if (!brouter_configured()) {
         foreach ($jobs as $k => $_) $out[$k] = ['ok' => false, 'error' => 'BRouter is not configured'];
@@ -274,11 +277,16 @@ function td_route_many(array $jobs, $profile = 'hiking-mountain') {
             if (microtime(true) - $slowT0 > TD_SLOW_BUDGET) { $out[$k] = ['ok' => false, 'http' => 400, 'error' => $body]; continue; }
             $queue[] = [$k, $pp, 9];
         }
+        if ($deadline && microtime(true) > $deadline) {
+            foreach ($queue as [$k]) $out[$k] = ['ok' => false, 'error' => 'time budget'];
+            foreach ($slow as [$k, , $body]) $out[$k] = ['ok' => false, 'http' => 400, 'error' => $body];
+            $queue = []; $slow = [];
+        }
         while ($queue && count($live) < ($slowMode ? 1 : TD_CONCURRENCY)) {
             $wait = TD_MIN_START_GAP - (microtime(true) - $lastStart);
             if ($wait > 0) usleep((int)($wait * 1e6));
             [$k, $pp, $tries] = array_shift($queue);
-            $ch = $make($pp, $slowMode ? 20 : 75);
+            $ch = $make($pp, $slowMode ? 20 : ($deadline ? (int)max(15, min(75, $deadline - microtime(true) + 15)) : 75));
             curl_multi_add_handle($mh, $ch);
             $live[(int)$ch] = [$ch, $k, $pp, $tries];
             $lastStart = microtime(true);
@@ -430,7 +438,7 @@ function td_discover($ref, array $settings) {
         return ['found', $new];
     };
     foreach ($set['source'] === 'parking' ? [] : TD_RING_STEPS_KM as $ri => $rk) {
-        if ($rk > $set['max_km'] + 1e-9) break;
+        if ($rk > $set['max_km'] + 1e-9 || microtime(true) - $t0 > TD_SEARCH_BUDGET) break;
         $n = (int)max(8, min(32, round(2 * M_PI * $rk / $set['spacing_km'])));
         $offset = ($ri % 2) ? 180 / $n : 0;   // stagger alternate rings so probes spiral rather than line up
         $jobs = [];
@@ -438,7 +446,7 @@ function td_discover($ref, array $settings) {
             $p = td_offset($slat, $slon, $rk * 1000, $offset + 360 * $i / $n);
             $jobs[$ri . ':' . $i] = [$p, [$slat, $slon]];
         }
-        $res = td_route_many($jobs, $set['profile']);
+        $res = td_route_many($jobs, $set['profile'], $t0 + TD_SEARCH_BUDGET);
         $calls += count($jobs);
         $newHere = 0; $okHere = 0;
         foreach ($jobs as $k => $pp) {
@@ -474,7 +482,7 @@ function td_discover($ref, array $settings) {
         $lotsFound = count($pts);
         $jobs = [];
         foreach ($sites as $i => $p) $jobs['p' . $i] = [[$p['lat'], $p['lon']], [$slat, $slon]];
-        $res = $jobs ? td_route_many($jobs, $set['profile']) : [];
+        $res = $jobs ? td_route_many($jobs, $set['profile'], $t0 + TD_SEARCH_BUDGET) : [];
         $calls += count($jobs);
         $newHere = 0; $okHere = 0;
         foreach ($sites as $i => $p) {
@@ -505,6 +513,7 @@ function td_discover($ref, array $settings) {
     $lotIds = array_values(array_filter(array_keys($clusters), fn($ci) => $clusters[$ci]['lot'] && !in_array($ci, $refineIds, true)));
     usort($lotIds, fn($a, $b) => $clusters[$a]['hike_m'] <=> $clusters[$b]['hike_m']);
     foreach (array_slice($lotIds, 0, TD_EXTRA_LOTS) as $ci) $refineIds[] = $ci;
+    $cutShort = microtime(true) - $t0 > TD_SEARCH_BUDGET;   // the search stopped early (TD_SEARCH_BUDGET)
     $jobs = [];
     foreach ($refineIds as $ci) $jobs['c' . $ci] = [[$clusters[$ci]['lat'], $clusters[$ci]['lon']], [$slat, $slon]];
     $res = $jobs ? td_route_many($jobs, $set['profile']) : [];
@@ -578,7 +587,7 @@ function td_discover($ref, array $settings) {
         'settings' => $set, 'rings' => $rings, 'probes' => $probes, 'candidates' => $kept, 'chosen' => $chosen, 'chosen_alt' => $chosen_alt,
         'confidence' => td_summit_conf($kept, $chosen), 'confidence_alt' => td_summit_conf($kept, $chosen_alt), 'band' => td_conf_band(td_summit_conf($kept, $chosen)),
         'stats' => ['calls' => $calls, 'probes' => count($probes), 'probes_found' => $found, 'lots_routed' => $lotsUsed, 'lots_found' => $lotsFound,
-                    'seconds' => round(microtime(true) - $t0, 1), 'clusters' => count($clusters)],
+                    'seconds' => round(microtime(true) - $t0, 1), 'clusters' => count($clusters), 'cut_short' => $cutShort],
     ];
 }
 
