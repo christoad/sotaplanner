@@ -70,10 +70,11 @@ $maps_track = null;
 if (!empty($summit['sota_ref']) && empty($summit['gpx_opted_out'])) {
     $from_lib = !$gpx_data || !empty($gpx_data['from_global_library']);
     if ($from_lib) {
-        $gl = $db->prepare("SELECT file_path, source_callsign, source_track_title, sotamaps_track_count FROM global_gpx_tracks WHERE sota_ref = ?");
+        $gl = $db->prepare("SELECT file_path, source_callsign, source_track_title, sotamaps_track_count, source FROM global_gpx_tracks WHERE sota_ref = ?");
         $gl->execute([$summit['sota_ref']]);
         if ($row = $gl->fetch()) {
-            $maps_track = ['title' => trim((string)$row['source_track_title']), 'by' => strtoupper(trim((string)$row['source_callsign'])), 'notes' => ''];
+            $maps_track = ['title' => trim((string)$row['source_track_title']), 'by' => strtoupper(trim((string)$row['source_callsign'])), 'notes' => '',
+                           'contrib' => ($row['source'] ?? '') === 'contrib']; // contributed tracks show no source or contributor (Chris, 2026-12-20)
             if (is_file($row['file_path'])) {
                 $head = (string)@file_get_contents($row['file_path'], false, null, 0, 30000);
                 $found = [];
@@ -581,12 +582,14 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
       <div class="card" style="margin-bottom:1rem;">
         <div class="card-title">Community Route</div>
         <div style="font-size:0.78rem; color:var(--blue); font-weight:500; margin-bottom:0.5rem;">
-          From the <a href="https://sotamaps.org" target="_blank" rel="noopener" style="color:var(--blue);">SOTA Mapping Project</a>
+          <?php if (!$maps_track['contrib']): ?>
+            From the <a href="https://sotamaps.org" target="_blank" rel="noopener" style="color:var(--blue);">SOTA Mapping Project</a>
+          <?php endif; ?>
         </div>
         <?php if ($maps_track['title']): ?>
           <div style="font-size:0.9rem; font-weight:600; line-height:1.35;"><?= htmlspecialchars($maps_track['title']) ?></div>
         <?php endif; ?>
-        <?php if ($maps_track['by']): ?>
+        <?php if ($maps_track['by'] && !$maps_track['contrib']): ?>
           <div style="font-size:0.78rem; color:var(--ink-3); margin-top:0.15rem;">Submitted by <span style="font-family:var(--font-mono); font-weight:600; color:var(--ink-2);"><?= htmlspecialchars($maps_track['by']) ?></span></div>
         <?php endif; ?>
         <?php if ($maps_track['notes']): ?>

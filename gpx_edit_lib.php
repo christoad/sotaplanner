@@ -74,8 +74,10 @@ function ge_versions_for_page($summit_id, $group_id) {
     return array_reverse($out);
 }
 
-/** What sort of track a file is, from its name: edited, sotamaps, community (global library) or upload. */
+/** What sort of track a file is, from its name: edited, sotamaps, contrib (library track shared by an
+ *  activator outside SOTA Maps, named ..._contrib_...), community (SOTA Maps library) or upload. */
 function ge_track_kind($filename, $from_global) {
+    if (strpos($filename, '_contrib_') !== false) return 'contrib';
     if ($from_global) return 'community';
     if (strpos($filename, 'edit_') === 0) return 'edited';
     if (strpos($filename, '_sotamaps_') !== false) return 'sotamaps';
@@ -102,10 +104,10 @@ function ge_history_note_current($db, $summit_id, $group_id) {
     }
     if ($idx === null) {
         $kind = ge_track_kind($c['filename'], !empty($c['from_global_library']));
-        $labels = ['community' => 'Community track from SOTA Maps', 'sotamaps' => 'Route from SOTA Maps',
+        $labels = ['community' => 'Community track from SOTA Maps', 'sotamaps' => 'Route from SOTA Maps', 'contrib' => 'Community track',
                    'edited' => 'Edited track', 'upload' => 'Uploaded track'];
         $h['versions'][] = [
-            'label'      => $h['versions'] ? $labels[$kind] : ($kind === 'community' ? 'Original (community track from SOTA Maps)' : 'Original track'),
+            'label'      => $h['versions'] ? $labels[$kind] : ($kind === 'community' ? 'Original (community track from SOTA Maps)' : ($kind === 'contrib' ? 'Original (community track)' : 'Original track')),
             'kind'       => $kind,
             'file_path'  => $c['file_path'],
             'filename'   => $c['filename'],

@@ -738,6 +738,7 @@ $gpx_data = null;
 $sotamaps_track_count = null;
 $sotamaps_contributor = '';
 $sotamaps_track_title = '';
+$lib_source = '';      // 'sotamaps' or 'contrib' (a track an activator shared outside SOTA Maps, e.g. AA6XA)
 if ($current_group) {
     $stmt = $db->prepare("SELECT * FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
     $stmt->execute([$summit_id, $current_group['id']]);
@@ -793,13 +794,14 @@ if ($current_group) {
 
     // Load the SOTAmaps track count for the swap UI whenever a SOTA ref is present
     if (!empty($summit['sota_ref'])) {
-        $st = $db->prepare("SELECT sotamaps_track_count, source_callsign, source_track_title FROM global_gpx_tracks WHERE sota_ref = ?");
+        $st = $db->prepare("SELECT sotamaps_track_count, source_callsign, source_track_title, source FROM global_gpx_tracks WHERE sota_ref = ?");
         $st->execute([$summit['sota_ref']]);
         $row = $st->fetch();
         if ($row) {
             $sotamaps_track_count    = $row['sotamaps_track_count']; // null = unknown
             $sotamaps_contributor    = $row['source_callsign'] ?? '';
             $sotamaps_track_title    = $row['source_track_title'] ?? '';
+            $lib_source              = $row['source'] ?? '';
         }
     }
 }
@@ -2098,9 +2100,10 @@ if ($tl_show) {
         $gx_names  = ge_track_names($summit_id, $gx_gid);
         $gx_metric = $user_units === 'metric';
         $gx_dist   = fn($km) => ($km === null || $km === '') ? '' : ($gx_metric ? number_format((float)$km, 2) . ' km' : number_format((float)$km * 0.621371, 2) . ' mi');
-        $gx_kind_txt = ['edited' => 'Edited', 'upload' => 'Uploaded', 'sotamaps' => 'SOTA Maps', 'community' => 'SOTA Maps'];
+        $gx_kind_txt = ['edited' => 'Edited', 'upload' => 'Uploaded', 'sotamaps' => 'SOTA Maps', 'community' => 'SOTA Maps', 'contrib' => 'Community track'];
         $gx_cur_path = (string)($gpx_data['file_path'] ?? '');
         $gx_cur_hdr  = $gpx_data ? ge_hdr_from_filename($gpx_data['filename']) : 0;
+        $gx_cur_contrib = $gpx_data && ge_track_kind($gpx_data['filename'], !empty($gpx_data['from_global_library'])) === 'contrib';
         // Tracks linked to this summit on this dashboard: its track history (uploads, edits, SOTA Maps routes it has used), newest first
         $gx_tracks = [];
         foreach (array_reverse($gx_hist['versions'], true) as $i => $v) {
@@ -2115,7 +2118,8 @@ if ($tl_show) {
         if ($gpx_data && !array_filter($gx_tracks, fn($t) => $t['current'])) {
             // The track in use is older than the track list (or came from the library): list it first
             array_unshift($gx_tracks, ['key' => 'cur', 'nkey' => $gx_cur_hdr ? 's' . $gx_cur_hdr : 'cur', 'hdr' => $gx_cur_hdr,
-                'kind' => $gx_cur_hdr ? 'sotamaps' : 'upload', 'label' => $gx_cur_hdr ? 'SOTA Maps route' : 'Uploaded track',
+                'kind' => $gx_cur_hdr ? 'sotamaps' : ($gx_cur_contrib ? 'contrib' : 'upload'),
+                'label' => $gx_cur_hdr ? 'SOTA Maps route' : ($gx_cur_contrib ? 'Community track' : 'Uploaded track'),
                 'km' => (float)$gpx_data['total_distance'], 'when' => $gpx_data['uploaded_date'] ?? '', 'by' => $gpx_data['uploaded_by'] ?? '',
                 'points' => (int)$gpx_data['num_points'], 'current' => true]);
         }
@@ -2126,12 +2130,16 @@ if ($tl_show) {
         $gx_cur = null; $gx_hdrs = [];
         foreach ($gx_tracks as &$t) {
             $t['name'] = $gx_names[$t['nkey']] ?? ($gx_names[$t['key']] ?? '');
-            $base = ($t['current'] && $t['hdr'] && !empty($sotamaps_track_title)) ? $sotamaps_track_title : $t['label'];
+            $t_contrib = $t['kind'] === 'contrib' && $lib_source === 'contrib'; // the library row for this summit is the contributed track
+            $base = ((($t['current'] && $t['hdr']) || $t_contrib) && !empty($sotamaps_track_title)) ? $sotamaps_track_title : $t['label'];
             $t['title'] = $t['name'] ?: $base;
             if ($t['hdr']) {
                 $t['meta'] = implode(' · ', array_filter(['SOTA Maps', ($t['current'] && !empty($sotamaps_contributor)) ? 'by ' . strtoupper($sotamaps_contributor) : '',
                                                           $t['points'] ? $t['points'] . ' points' : '', $t['name'] ? $base : '']));
                 $gx_hdrs[] = $t['hdr'];
+            } elseif ($t_contrib) {
+                // no contributor credit shown (Chris, 2026-12-20)
+                $t['meta'] = implode(' · ', array_filter(['Community track', $t['points'] ? $t['points'] . ' points' : '', $t['name'] ? $base : '']));
             } else {
                 $t['meta'] = implode(' · ', array_filter([($gx_kind_txt[$t['kind']] ?? 'Track') . ($t['when'] ? ' ' . date('M j, Y', strtotime($t['when'])) : ''),
                                                           $t['by'] ? 'by ' . $t['by'] : '', $t['points'] ? $t['points'] . ' points' : '', $t['name'] ? $base : '']));
