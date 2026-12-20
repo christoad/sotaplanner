@@ -18,6 +18,8 @@ session_start();
 requireLogin();
 
 $db = getDbConnection();
+// The summit page passes its summit's own dashboard (getCurrentPlanningGroup() still checks membership)
+if (isset($_GET['group'])) setCurrentPlanningGroup((int)$_GET['group']);
 $current_group = getCurrentPlanningGroup($db);
 if (!$current_group) { header('Location: index.php'); exit; }
 $user_units = getUserUnits($db);
@@ -36,7 +38,7 @@ if ($multi_id) {
 
 $ids_param = $_GET['ids'] ?? '';
 $summit_ids = array_values(array_filter(array_map('intval', explode(',', $ids_param))));
-if (count($summit_ids) < 2) { header('Location: index.php'); exit; }
+if (!$summit_ids) { header('Location: index.php'); exit; }
 
 $placeholders = implode(',', array_fill(0, count($summit_ids), '?'));
 $stmt = $db->prepare("
@@ -52,7 +54,7 @@ $stmt->execute(array_merge([$current_group['id']], $summit_ids, [$current_group[
 $summits_by_id = [];
 foreach ($stmt->fetchAll() as $r) $summits_by_id[$r['id']] = $r;
 $summit_ids = array_values(array_filter($summit_ids, fn($id) => isset($summits_by_id[$id])));
-if (count($summit_ids) < 2) { header('Location: index.php'); exit; }
+if (!$summit_ids) { header('Location: index.php'); exit; }
 
 // Breaks (multi_break_lib.php): from the ids list when the page built the link (bk=1), else the saved ones
 if (isset($_GET['bk'])) {
@@ -73,8 +75,9 @@ if ($selected_address) {
     $origin_geo = addressGeo($db, $selected_address);
 }
 
-$activation_time_min = isset($_GET['activation_time']) ? max(10, min(240, (int)$_GET['activation_time'])) : 30;
+$activation_time_min = isset($_GET['activation_time']) ? max(10, min(300, (int)$_GET['activation_time'])) : 30;
 $with_directions = ($_GET['dir'] ?? '1') !== '0';   // the page's Download PDF menu: with or without turn by turn directions
+$no_clock = count($summit_ids) === 1;   // one summit (summit page): no start time, so the PDF shows no clock times
 $start_time_min = isset($_GET['start_time']) ? (((int)$_GET['start_time'] % 1440) + 1440) % 1440 : 7 * 60;
 
 // ── Stops (mirrors multi_activate.php's build) ──
@@ -302,9 +305,11 @@ function pdf_weather_block($pdf, $page_w, $w, $units, $arrive_clock_min, $depart
     if (!$d || !$h || empty($d['time'])) return;
 
     $date = $d['time'][0];
-    // Hours of today covering the planned time on the summit (clock minutes since midnight), at least 3 rows
-    $from_h = max(0, min(23, intdiv((int)$arrive_clock_min, 60)));
-    $to_h   = max($from_h + 2, min(23, intdiv((int)$depart_clock_min, 60)));
+    // Hours of today covering the planned time on the summit (clock minutes since midnight), at least 3 rows.
+    // No planned time (one-summit PDF): no hourly table, the storm check covers 6 AM to 6 PM.
+    $timed = $arrive_clock_min !== null;
+    $from_h = $timed ? max(0, min(23, intdiv((int)$arrive_clock_min, 60))) : 6;
+    $to_h   = $timed ? max($from_h + 2, min(23, intdiv((int)$depart_clock_min, 60))) : 18;
     $to_h   = min(23, $to_h);
     $rows = [];
     foreach ($h['time'] as $k => $t) {
@@ -313,7 +318,7 @@ function pdf_weather_block($pdf, $page_w, $w, $units, $arrive_clock_min, $depart
         if ($hr >= $from_h && $hr <= $to_h) $rows[] = $k;
     }
 
-    $need = 1.7 + 0.2 * (count($rows) + 1);
+    $need = 1.7 + ($timed ? 0.2 * (count($rows) + 1) : 0);   // hourly table only when there is a planned time
     if ($pdf->GetY() + $need > 10.05) $pdf->AddPage();
 
     $pdf->Ln(0.12);
@@ -340,11 +345,11 @@ function pdf_weather_block($pdf, $page_w, $w, $units, $arrive_clock_min, $depart
     if ($storm) {
         $pdf->SetFont('Helvetica', 'B', 9);
         $pdf->SetTextColor(192, 48, 48);
-        $pdf->Cell(0, 0.2, 'Storm risk during this window. Check the latest forecast before you go.', 0, 1);
+        $pdf->Cell(0, 0.2, ($timed ? 'Storm risk during this window.' : 'Storm risk today.') . ' Check the latest forecast before you go.', 0, 1);
         $pdf->SetTextColor(28, 27, 25);
     }
 
-    if ($rows) {
+    if ($rows && $timed) {
         $pdf->Ln(0.05);
         $pdf->SetFont('Helvetica', 'I', 8);
         $pdf->SetTextColor(140, 138, 134);
@@ -530,7 +535,8 @@ class SotaPDF extends FPDF {
     }
 }
 
-$route_title = $multi_name ?: (count($stops) . '-Summit Route');
+// One summit (from the summit page): titled by the summit itself
+$route_title = $multi_name ?: (count($stops) === 1 ? $stops[0]['name'] . ' (' . $stops[0]['ref'] . ')' : count($stops) . '-Summit Route');
 $pdf = new SotaPDF('P', 'in', 'Letter');
 $pdf->docTitle = $route_title;
 $pdf->AliasNbPages();
@@ -549,7 +555,7 @@ $pdf->Cell(0, 0.4, pdftext($route_title), 0, 1, 'L');
 $pdf->SetX(0.6);
 $pdf->SetFont('Helvetica', '', 10);
 $pdf->SetTextColor(220, 218, 214);
-$subtitle = count($stops) . ' summits · ' . formatTime($total_min) . ' total, door-to-door';
+$subtitle = count($stops) . (count($stops) === 1 ? ' summit · ' : ' summits · ') . formatTime($total_min) . ' total, door-to-door';
 $pdf->Cell(0, 0.3, pdftext($subtitle), 0, 1, 'L');
 $pdf->SetX(0.6);
 $pdf->SetFont('Helvetica', '', 8.5);
@@ -728,7 +734,8 @@ $elev_opened_page = $pdf->PageNo() > $pg_before_elev;   // the profile had to st
 // ── Schedule table ─────────────────────────────────────────────────────────
 if ($elev_opened_page) $pdf->Ln(0.25); else $pdf->AddPage();
 $pdf->SetFont('Helvetica', 'B', 14);
-$pdf->Cell(0, 0.3, 'Schedule', 0, 1);
+$pdf->Cell(0, 0.3, $no_clock ? 'Trip Summary' : 'Schedule', 0, 1);
+if (!$no_clock) {
 $pdf->SetFont('Helvetica', 'I', 8.5);
 $pdf->SetTextColor(140, 138, 134);
 $pdf->MultiCell($page_w, 0.18, pdftext('Clock times assume a ' . multi_clock_label($start_time_min) . ' start and ' . $activation_time_min . ' min on the air per summit' . ($stop_times ? ' unless noted otherwise' : '') . '. Treat them as planning estimates, not a guarantee.'));
@@ -778,6 +785,7 @@ foreach ($stops as $i => $stop) {
 }
 $schedule_breaks(count($stops));
 $pdf->Ln(0.15);
+}
 $pdf->SetFont('Helvetica', 'B', 8);
 $pdf->SetFillColor(239, 237, 232);
 foreach ([['#', 0.35], ['Summit', $page_w - 0.35 - 1.1 - 1.1 - 1.4], ['Hike (RT)', 1.1], ['Difficulty', 1.1], ['Travel here', 1.4]] as $c) {
@@ -978,9 +986,10 @@ foreach ($stops as $i => $stop) {
     if ($wx) {
         $a = $start_time_min + ($arrive_min ?? 0);
         $dpt = $a + $activation_time_min;
-        pdf_weather_block($pdf, $page_w, $wx, $user_units, min($a, 1439), min($dpt, 1439));
+        if ($no_clock) pdf_weather_block($pdf, $page_w, $wx, $user_units, null, null);
+        else pdf_weather_block($pdf, $page_w, $wx, $user_units, min($a, 1439), min($dpt, 1439));
     }
 }
 
-$fname = 'sotaplanner-' . preg_replace('/[^a-z0-9]+/i', '-', strtolower($route_title)) . '-' . date('Y-m-d') . '.pdf';
+$fname = 'sotaplanner-' . trim(preg_replace('/[^a-z0-9]+/i', '-', strtolower($route_title)), '-') . '-' . date('Y-m-d') . '.pdf';
 $pdf->Output('D', $fname);

@@ -1547,6 +1547,14 @@ if ($tl_show) {
     .sota-ref-designator .copied-tip.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     /* Share button: same little "copied" pop-up as the designator, button itself never changes */
     .share-tip-host { position: relative; }
+    /* Download PDF: two choices, with or without turn by turn directions */
+    .pdf-menu { position: relative; }
+    .pdf-menu-list { display: none; position: absolute; top: calc(100% + 6px); right: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); min-width: 250px; overflow: hidden; z-index: 300; }
+    .pdf-menu.open .pdf-menu-list { display: block; }
+    .pdf-menu-list button { display: block; width: 100%; padding: 0.6rem 1rem; text-align: left; background: none; border: 0; cursor: pointer; font-family: var(--font-sans); font-size: 0.85rem; font-weight: 500; color: var(--ink); }
+    .pdf-menu-list button + button { border-top: 1px solid var(--border); }
+    .pdf-menu-list button span { display: block; font-size: 0.75rem; font-weight: 400; color: var(--ink-3); margin-top: 1px; }
+    .pdf-menu-list button:hover, .pdf-menu-list button:focus-visible { background: var(--bg-2); outline: none; }
     .share-tip-host .copied-tip {
       position: absolute; bottom: calc(100% + 6px); left: 50%;
       transform: translateX(-50%) translateY(4px);
@@ -1669,6 +1677,13 @@ if ($tl_show) {
       <?php if ($selected_address && $directions_lat && $directions_lng): ?>
         <a href="https://www.google.com/maps/dir/?api=1&origin=<?= urlencode(addressOrigin($db, $selected_address)) ?>&destination=<?= $directions_lat ?>,<?= $directions_lng ?>" target="_blank" class="btn btn-ghost btn-sm">Directions ↗</a>
       <?php endif; ?>
+      <div class="pdf-menu" id="pdfMenu">
+        <button type="button" id="download-pdf-link" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="pdfMenuList" onclick="togglePdfMenu()" title="Download a printable PDF with maps, directions and a page for this summit">Download PDF <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="pdf-menu-list" id="pdfMenuList">
+          <button type="button" onclick="downloadSummitPdf(true)">With driving directions<span>Turn by turn directions</span></button>
+          <button type="button" onclick="downloadSummitPdf(false)">Without driving directions<span>Summit details only</span></button>
+        </div>
+      </div>
       <?php if (!empty($planned_activations_list)): ?>
         <?php
           $pa0 = $planned_activations_list[0];
@@ -3869,6 +3884,31 @@ function saveActTime() {
 }
 </script>
 <script>
+// Download PDF: the Multi-Activate PDF built for this one summit (multi_activate_pdf.php)
+function togglePdfMenu(force) {
+    var menu = document.getElementById('pdfMenu');
+    var open = force !== undefined ? force : !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    document.getElementById('download-pdf-link').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) menu.querySelector('.pdf-menu-list button').focus();
+}
+document.addEventListener('click', function (e) {
+    var menu = document.getElementById('pdfMenu');
+    if (menu && !menu.contains(e.target)) togglePdfMenu(false);
+});
+document.addEventListener('keydown', function (e) {
+    var menu = document.getElementById('pdfMenu');
+    if (e.key === 'Escape' && menu && menu.classList.contains('open')) { togglePdfMenu(false); document.getElementById('download-pdf-link').focus(); }
+});
+function downloadSummitPdf(withDirections) {
+    togglePdfMenu(false);
+    window.location = 'multi_activate_pdf.php?' + new URLSearchParams({
+        group: '<?= (int)$summit['planning_group_id'] ?>',
+        ids: '<?= (int)$summit_id ?>',
+        activation_time: '<?= (int)$tl_activation ?>',
+        dir: withDirections ? '1' : '0',
+    }).toString();
+}
 // Share button: copies this summit's public page link (every summit has one, nothing to set up)
 function shareSummit(btn) {
   var url = btn.dataset.url, tip = btn.querySelector('.copied-tip');
