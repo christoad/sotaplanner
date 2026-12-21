@@ -1425,6 +1425,12 @@ if ($tl_show) {
       opacity: 0; visibility: hidden; transition: opacity 0.08s ease; pointer-events: none; z-index: 20;
     }
     .bonus-badge:hover::after, .bonus-badge:hover::before { opacity: 1; visibility: visible; }
+    /* Header: open below the line, from its left edge, so the topbar never covers it and it never leaves a phone screen */
+    .page-subtitle { position: relative; }
+    .page-subtitle .bonus-badge { position: static; }
+    .page-subtitle .bonus-badge::after { top: calc(100% + 4px); bottom: auto; left: 0; transform: none; }
+    .page-subtitle .bonus-badge::before { display: none; }
+    .info-val .bonus-badge::after { left: auto; right: 0; transform: none; } /* right edge of the page: a centered tooltip made it scroll sideways */
 
     /* Trail search links */
     .trail-search-toggle { background: none; border: none; font-family: var(--font-sans); font-size: 0.75rem; font-weight: 500; color: var(--ink-3); cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 0.25rem; }
@@ -1662,7 +1668,7 @@ if ($tl_show) {
       <div class="page-title"><?= htmlspecialchars($summit['name']) ?></div>
       <div class="page-subtitle">
         <?= htmlspecialchars($summit['region']) ?>
-        <?php if ($summit['points']): ?> &middot; <?= $summit['points'] ?> pts<?php endif; ?>
+        <?php if ($summit['points']): ?> &middot; <?= $summit['points'] ?> pts<?php if (!empty($summit['bonus_points']) && isWinterBonusSeasonActive($summit['latitude'])): ?><span class="bonus-badge" data-tip="<?= htmlspecialchars(winterBonusSeasonText($summit['bonus_points'], $summit['latitude'])) ?>">+<?= $summit['bonus_points'] ?></span><?php endif; ?><?php endif; ?>
         <?php
           $total_acts = isset($all_sota_activations) && is_array($all_sota_activations) ? count($all_sota_activations) : ($summit['activation_count'] ?? null);
           if ($total_acts !== null): ?> &middot; <span title="Total times SOTA records this summit as activated, by anyone"><?= (int)$total_acts ?> <?= (int)$total_acts === 1 ? 'activation' : 'activations' ?></span><?php endif; ?>
