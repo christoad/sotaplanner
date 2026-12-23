@@ -944,7 +944,8 @@ function analyze_gpx_track($gpx_file_path, $summit_ref = null) {
         );
         
         $time_diff = $has_timestamps ? ($curr_point['time'] - $prev_point['time']) : 0;
-        if ($has_timestamps && $time_diff <= 0) continue;
+        // Repeated or backwards times (rounded to the minute, edited tracks): still part of the route, no speed to measure
+        if ($has_timestamps && $time_diff <= 0) { $total_distance += $distance; continue; }
         
         $speed = ($has_timestamps && $time_diff > 0) ? ($distance / 1000) / ($time_diff / 3600) : 0;
         
