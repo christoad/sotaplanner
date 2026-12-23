@@ -130,7 +130,15 @@ if ($skipped) echo "Skipped {$skipped} malformed/expired entries.\n";
 try {
     $n = sota_index_rebuild_from_gz(getDbConnection());
     echo "Search index refreshed: {$n} summits loaded into sota_summit_index.\n";
+    // Only against a fresh index: dashboard summits take any winter bonus changes from the new list
+    try {
+        $diff = sota_bonus_sync(getDbConnection());
+        echo "Winter bonus check: " . ($diff ? count($diff) . " summits updated.\n" : "every dashboard summit already matches.\n");
+        foreach ($diff as $d) echo "  {$d[0]}: {$d[1]} to {$d[2]} ({$d[3]} dashboard rows)\n";
+    } catch (Throwable $e) {
+        echo "WARNING: winter bonus check failed (" . $e->getMessage() . ").\n";
+    }
 } catch (Throwable $e) {
     echo "WARNING: could not refresh the search index (" . $e->getMessage() . "). Search will keep using the previous index or the gz file.\n";
 }
-echo "Summit search is now active on the Nominate page, and winter bonus points are refreshed for newly nominated summits.\n";
+echo "Summit search is now active on the Nominate page.\n";

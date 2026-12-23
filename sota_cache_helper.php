@@ -216,6 +216,26 @@ function search_sota_cache($query, $limit = 20) {
     ], array_slice($results, 0, $limit));
 }
 
+// After each monthly rebuild: compare every dashboard summit's stored winter bonus with SOTA's fresh
+// list (sota_summit_index) and update the ones that changed, so stored values never go stale.
+// Returns the differences found as [sota_ref, old, new, rows]; the result goes to the cron log
+// (Admin Mode, Cron Activity Log). Summits missing from the list (retired) are left as they are.
+function sota_bonus_sync(PDO $db) {
+    $diff = $db->query("SELECT s.sota_ref, s.bonus_points, i.bonus, COUNT(*) FROM summits s
+        JOIN sota_summit_index i ON i.code = s.sota_ref WHERE s.bonus_points <> i.bonus
+        GROUP BY s.sota_ref, s.bonus_points, i.bonus ORDER BY s.sota_ref")->fetchAll(PDO::FETCH_NUM);
+    if ($diff) {
+        $db->exec("UPDATE summits s JOIN sota_summit_index i ON i.code = s.sota_ref
+            SET s.bonus_points = i.bonus WHERE s.bonus_points <> i.bonus");
+    }
+    $msg = $diff ? count($diff) . ' summit' . (count($diff) === 1 ? '' : 's') . ' updated: ' .
+        implode(', ', array_map(fn($d) => "$d[0] $d[1] to $d[2]", $diff))
+        : 'every dashboard summit matches SOTA\'s list';
+    $dir = file_exists(dirname(__DIR__) . '/sota_logs') ? dirname(__DIR__) . '/sota_logs' : dirname(dirname(__DIR__)) . '/sota_logs';
+    @file_put_contents($dir . '/gpx_cron.log', '[' . date('Y-m-d H:i:s') . '] Winter bonus check: ' . $msg . "\n", FILE_APPEND);
+    return $diff;
+}
+
 // Exact lookup of a single summit by its SOTA reference (e.g. "W7O/NC-001").
 // Returns null if not found or the cache doesn't exist. Used to backfill bonus_points
 // (and other cache-only fields) for a specific summit at nomination time.
