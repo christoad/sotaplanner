@@ -50,9 +50,10 @@ function dr_beta() {
     return $v;
 }
 
-/** A beta tester while the beta switch is on (Admin Mode uses its own Discovery mode switch instead). */
+/** A beta tester (or Admin Mode, like every other beta feature) while the beta switch is on. With the switch off, Admin Mode
+ *  still has its own Discovery mode switch. */
 function dr_beta_user() {
-    return dr_beta() && isBetaTester();
+    return dr_beta() && canSeeBeta();
 }
 
 /** May this user read discovered routes at all? */
@@ -63,7 +64,7 @@ function dr_can_see() {
 /** Tag next to discovered routes before launch: Discovery mode for Admin Mode, Beta for testers. */
 function dr_tag_html() {
     if (dr_public()) return '';
-    return isAdminMode() ? '<span class="dr-mode-tag" title="Only Admin Mode sees this until the launch switch is turned on">Discovery mode</span>'
+    return (isAdminMode() && !dr_beta()) ? '<span class="dr-mode-tag" title="Only Admin Mode sees this until the launch switch is turned on">Discovery mode</span>'
                          : '<span class="dr-mode-tag" title="Only beta testers see this for now">Beta</span>';
 }
 
@@ -181,6 +182,10 @@ function dr_sort_routes(array &$idx, array $cands) {
         ?: ($cands[$b]['confidence'] ?? 0) <=> ($cands[$a]['confidence'] ?? 0) ?: $a <=> $b);
 }
 
+/** Run id of a summit published by Auto-Discover: minus the time of the search, so each one is unique and votes on an
+ *  earlier result never land on the routes of a later one (votes are keyed by summit, run and route number). */
+function dr_ondemand_run_id() { return -time(); }
+
 /**
  * Publish every summit of one trail discovery run. A summit published earlier (from any run) is replaced;
  * the run files themselves are never touched, so they remain the history.
@@ -199,61 +204,84 @@ function dr_publish_run(PDO $db, $run_id, $by, ?callable $progress = null) {
     $settings->execute([$run_id]);
     $settings = $settings->fetchColumn() ?: null;
 
-    $had = $db->prepare("SELECT 1 FROM discovered_summits WHERE sota_ref = ?");
-    $delR = $db->prepare("DELETE FROM discovered_routes WHERE sota_ref = ?");
-    $insS = $db->prepare("REPLACE INTO discovered_summits (sota_ref, run_id, summit_conf, band, n_routes, status, searched_at, settings_json, file, published_by)
-                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    $insR = $db->prepare("INSERT INTO discovered_routes (sota_ref, route_no, run_id, start_lat, start_lon, start_kind, start_name, dist_m, gain_m,
-                          time_min, confidence, rank_shown, drive_up, has_closed_fallback, file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-
     foreach ($rows as $n => $row) {
         $d = dr_load_run_file($row['file']);
         if (!$d || empty($d['ok'])) { $out['skipped']++; continue; }
-        $ref = strtoupper($d['summit']['ref'] ?? $row['sota_ref']);
-        $cands = array_values($d['candidates'] ?? []);
-        $d['candidates'] = $cands;
-        $shown = dr_pick($d);
-        $slim = [];
-        foreach ($cands as $c) {
-            $slim[] = array_intersect_key($c, array_flip(['cls', 'lat', 'lon', 'road', 'hits', 'dist_m', 'gain_m', 'drop_m', 'time_min',
-                'summit_gap_m', 'offtrail_m', 'sac', 'route', 'lot', 'closed', 'driveup', 'unranked', 'car', 'car_blocked', 'pk_m', 'pkT_m', 'confidence', 'reasons']));
-        }
-        $conf = isset($d['confidence']) ? (int)$d['confidence'] : null;
-        $pub = [
-            'ref' => $ref, 'run_id' => $run_id, 'summit' => $d['summit'], 'settings' => $d['settings'] ?? null,
-            'confidence' => $conf, 'band' => $d['band'] ?? dr_band($conf), 'shown' => $shown, 'candidates' => $slim,
-            'searched_at' => $row['created_at'], 'published_at' => date('c'),
-        ];
-        $rel = 'published/' . dr_ref_file($ref);
-        if (@file_put_contents(dr_store_dir() . '/' . $rel, gzencode(json_encode($pub), 6)) === false) {
-            $out['errors'][] = $ref . ': could not write file'; continue;
-        }
-        try {
-            $db->beginTransaction();
-            $had->execute([$ref]);
-            $wasThere = (bool)$had->fetchColumn();
-            $delR->execute([$ref]);
-            $insS->execute([$ref, $run_id, $conf, $pub['band'], count($cands), $cands ? 'found' : 'none', $row['created_at'],
-                            $settings, $rel, $by]);
-            foreach ($cands as $i => $c) {
-                $rank = array_search($i, $shown, true);
-                $insR->execute([$ref, $i, $run_id, round((float)$c['lat'], 6), round((float)$c['lon'], 6), dr_start_kind($c),
-                    mb_substr(dr_start_label($c), 0, 200), (int)$c['dist_m'], (int)$c['gain_m'], (int)$c['time_min'],
-                    isset($c['confidence']) ? (int)$c['confidence'] : null, $rank === false ? null : $rank + 1,
-                    !empty($c['driveup']) ? 1 : 0, !empty($c['closed']) ? 1 : 0, $rel]);
-            }
-            $db->commit();
-            $out['published']++;
-            $out['routes'] += count($cands);
-            if ($wasThere) $out['replaced']++;
-            if (!$cands) $out['none']++;
-        } catch (Throwable $e) {
-            if ($db->inTransaction()) $db->rollBack();
-            $out['errors'][] = $ref . ': ' . $e->getMessage();
-        }
-        if ($progress) $progress($n + 1, count($rows), $ref);
+        $r = dr_publish_one($db, $d, $run_id, $settings, $row['created_at'], $by, $row['sota_ref']);
+        if (!$r['ok']) { $out['errors'][] = $r['error']; continue; }
+        $out['published']++;
+        $out['routes'] += $r['routes'];
+        if ($r['replaced']) $out['replaced']++;
+        if (!$r['routes']) $out['none']++;
+        if ($progress) $progress($n + 1, count($rows), $r['ref']);
     }
     return $out;
+}
+
+/**
+ * Publish one summit's trail discovery result ($d from td_discover() or a run file), replacing whatever was published
+ * for it before. Used by dr_publish_run() and by Auto-Discover on the summit page (find_routes.php, run id dr_ondemand_run_id()).
+ * Returns ['ok' => bool, 'ref', 'routes' => n, 'replaced' => bool, 'error'].
+ */
+function dr_publish_one(PDO $db, array $d, $run_id, $settings_json, $searched_at, $by, $ref = '') {
+    $ref = strtoupper($d['summit']['ref'] ?? $ref);
+    $cands = array_values($d['candidates'] ?? []);
+    $d['candidates'] = $cands;
+    $shown = dr_pick($d);
+    $slim = [];
+    foreach ($cands as $c) {
+        $slim[] = array_intersect_key($c, array_flip(['cls', 'lat', 'lon', 'road', 'hits', 'dist_m', 'gain_m', 'drop_m', 'time_min',
+            'summit_gap_m', 'offtrail_m', 'sac', 'route', 'lot', 'closed', 'driveup', 'unranked', 'car', 'car_blocked', 'pk_m', 'pkT_m', 'confidence', 'reasons']));
+    }
+    $conf = isset($d['confidence']) ? (int)$d['confidence'] : null;
+    $pub = [
+        'ref' => $ref, 'run_id' => $run_id, 'summit' => $d['summit'], 'settings' => $d['settings'] ?? null,
+        'confidence' => $conf, 'band' => $d['band'] ?? dr_band($conf), 'shown' => $shown, 'candidates' => $slim,
+        'searched_at' => $searched_at, 'published_at' => date('c'),
+    ];
+    $dir = dr_store_dir() . '/published';
+    if (!is_dir($dir) && !@mkdir($dir, 0750, true)) return ['ok' => false, 'ref' => $ref, 'error' => 'Cannot create ' . $dir];
+    // One file per run, so a failed database step below never leaves the rows pointing at a file with other routes in it
+    $rel = 'published/' . substr(dr_ref_file($ref), 0, -8) . '_R' . (int)$run_id . '.json.gz';
+    if (@file_put_contents(dr_store_dir() . '/' . $rel, gzencode(json_encode($pub), 6)) === false) {
+        return ['ok' => false, 'ref' => $ref, 'error' => $ref . ': could not write file'];
+    }
+    try {
+        $db->beginTransaction();
+        $had = $db->prepare("SELECT file FROM discovered_summits WHERE sota_ref = ?");
+        $had->execute([$ref]);
+        $oldRel = $had->fetchColumn();
+        $wasThere = $oldRel !== false;
+        $db->prepare("DELETE FROM discovered_routes WHERE sota_ref = ?")->execute([$ref]);
+        $db->prepare("REPLACE INTO discovered_summits (sota_ref, run_id, summit_conf, band, n_routes, status, searched_at, settings_json, file, published_by)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+           ->execute([$ref, $run_id, $conf, $pub['band'], count($cands), $cands ? 'found' : 'none', $searched_at, $settings_json, $rel, $by]);
+        $insR = $db->prepare("INSERT INTO discovered_routes (sota_ref, route_no, run_id, start_lat, start_lon, start_kind, start_name, dist_m, gain_m,
+                              time_min, confidence, rank_shown, drive_up, has_closed_fallback, file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        foreach ($cands as $i => $c) {
+            $rank = array_search($i, $shown, true);
+            $insR->execute([$ref, $i, $run_id, round((float)$c['lat'], 6), round((float)$c['lon'], 6), dr_start_kind($c),
+                mb_substr(dr_start_label($c), 0, 200), (int)$c['dist_m'], (int)$c['gain_m'], (int)$c['time_min'],
+                isset($c['confidence']) ? (int)$c['confidence'] : null, $rank === false ? null : $rank + 1,
+                !empty($c['driveup']) ? 1 : 0, !empty($c['closed']) ? 1 : 0, $rel]);
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        if (isset($oldRel) && $oldRel !== $rel) @unlink(dr_store_dir() . '/' . $rel);   // the old rows still point at their own file
+        return ['ok' => false, 'ref' => $ref, 'error' => $ref . ': ' . $e->getMessage()];
+    }
+    if ($oldRel && $oldRel !== $rel) @unlink(dr_store_dir() . '/' . $oldRel);   // nothing points at the replaced file now
+    return ['ok' => true, 'ref' => $ref, 'routes' => count($cands), 'replaced' => $wasThere, 'error' => null];
+}
+
+/** Published discovery status of a summit: 'found', 'none' (searched, nothing found) or null (never published). */
+function dr_published_status(PDO $db, $ref) {
+    try {
+        $st = $db->prepare("SELECT status FROM discovered_summits WHERE sota_ref = ?");
+        $st->execute([strtoupper((string)$ref)]);
+        return $st->fetchColumn() ?: null;
+    } catch (Throwable $e) { return null; }
 }
 
 /* ───────────────────────── summit page ───────────────────────── */
@@ -275,14 +303,16 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
     catch (Throwable $e) { $ds = false; }   // tables not migrated yet
 
     $ownRoute = $gpx_data && !dr_is_discovered_gpx($gpx_data);
-    // After launch the panel is only for summits with no hike data of their own; Admin Mode in Discovery mode sees it anyway.
-    $hasOwnData = $ownRoute || (!$gpx_data && !empty($summit['hike_distance_mi']));
-    if ($hasOwnData && !dr_mode_on()) return;
+    // Only for summits with no track and no hike data: once a route is in use (a found one included) the tiles go away and
+    // more routes are under + Add in the track box (Chris, 2026-12-20). Admin Mode's Discovery mode still shows them next to
+    // the summit's own track for comparison, but only while the beta switch is off, so with it on Admin Mode sees what testers see.
+    $hasOwnData = $gpx_data || !empty($summit['hike_distance_mi']);
+    if ($hasOwnData && !(dr_mode_on() && !dr_beta())) return;
 
     $v = fn($f) => @filemtime(__DIR__ . '/' . $f);
     echo '<link rel="stylesheet" href="dr_ui.css?v=' . $v('dr_ui.css') . '">';
     if (!$ds) {
-        if (!isAdminMode()) return;   // testers: nothing published here; Find routes is in the track box's Add panel
+        if (!isAdminMode() || dr_beta()) return;   // nothing published here: the track box offers Auto-Discover (Discover routes)
         echo '<div class="dr-panel dr-panel-empty"><span class="dr-mode-tag">Discovery mode</span> No discovered routes for this summit yet. '
            . 'Publish a trail discovery run that includes it (Admin Mode, <a href="discovered_publish.php">Publish discovered routes</a>).</div>';
         return;
@@ -310,8 +340,8 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
   <div id="dr-legend" class="dr-legend"></div>
   <div id="dr-cards" class="dr-cards"><div class="dr-loading">Loading discovered routes...</div></div>
   <div class="dr-more">
-    <span>None of these fit?</span>
-    <a class="btn btn-ghost btn-sm" href="find_routes.php?id=<?= (int)$summit['id'] ?>">See all routes found</a>
+    <span id="dr-more-lead">None of these fit?</span>
+    <a class="btn btn-ghost btn-sm" id="dr-all" href="find_routes.php?id=<?= (int)$summit['id'] ?>">See all routes found</a>
     <button type="button" class="btn btn-ghost btn-sm" id="dr-none" hidden>None of these work</button>
     <?php if (canSeeBeta()): ?>
       <a class="btn btn-ghost btn-sm" href="gpx_editor.php?id=<?= (int)$summit['id'] ?>&amp;new=1">Draw my own</a>
@@ -431,7 +461,7 @@ function dr_editor_live_route(array $summit, $callsign, $no) {
 
 /** Votes on one summit's routes: counts for everyone, plus this user's own and this dashboard's use. */
 function dr_votes(PDO $db, $ref, $run_id, $callsign, $group_id) {
-    $out = ['counts' => [], 'mine' => [], 'used' => null, 'confirmed' => false, 'none' => null];
+    $out = ['counts' => [], 'mine' => [], 'used' => null, 'none' => null];
     $st = $db->prepare("SELECT route_no, verdict, callsign, planning_group_id, created_at FROM discovered_route_votes WHERE sota_ref = ? AND run_id = ? ORDER BY id");
     $st->execute([$ref, $run_id]);
     foreach ($st->fetchAll() as $v) {
@@ -440,9 +470,8 @@ function dr_votes(PDO $db, $ref, $run_id, $callsign, $group_id) {
             $out['counts'][$no][$v['verdict']] = ($out['counts'][$no][$v['verdict']] ?? 0) + 1;
             if (strcasecmp($v['callsign'], $callsign) === 0) $out['mine'][$no] = $v['verdict'];
         } elseif ((int)$v['planning_group_id'] === (int)$group_id) {
-            if ($v['verdict'] === 'used') { $out['used'] = ['no' => $no, 'by' => $v['callsign'], 'at' => $v['created_at']]; $out['confirmed'] = false; }
+            if ($v['verdict'] === 'used') { $out['used'] = ['no' => $no, 'by' => $v['callsign'], 'at' => $v['created_at']]; }
             if ($v['verdict'] === 'none_viable') $out['none'] = ['by' => $v['callsign'], 'at' => $v['created_at']];
-            if ($v['verdict'] === 'confirmed' && $out['used'] && $out['used']['no'] === $no) $out['confirmed'] = ['by' => $v['callsign'], 'at' => $v['created_at']];
         }
     }
     return $out;
@@ -491,29 +520,52 @@ function dr_route_gpx(array $pub, array $c, $no) {
 }
 
 /**
- * Summits on a dashboard list that show the VERIFY pill (Chris, 2026-12-20): routes were found for them, the dashboard
- * has no track or hand-entered distance for them yet, and nobody on the dashboard has used a found route or marked
- * "none of these work". Worked out on every page load, never stored: production shares the database and has no
- * such status. Only while the panel is on (Admin Mode Discovery mode, beta testers with the beta switch, or launch).
+ * Dashboard status pills for found routes (Chris, 2026-12-20), id => 'pick' or 'verify':
+ * - pick:   routes were found, the dashboard has no track or hand-entered distance yet, and nobody on the dashboard
+ *           has used a found route or marked "none of these work".
+ * - verify: the track in use is a found route someone on the dashboard used (panel "Use this route" writes a disc_ file,
+ *           Find routes saves one labeled "Found route: ..."), and nobody confirmed it since. Activated this year wins on the page.
+ * Worked out on every page load, never stored: production shares the database and has no such status.
+ * Only while the panel is on (Admin Mode Discovery mode, beta testers with the beta switch, or launch).
  */
 function dr_verify_ids(PDO $db, array $summits, $group_id) {
     dr_db($db);
     if (!dr_panel_on()) return [];
-    $byRef = [];
+    $byRef = []; $withTrack = [];
     foreach ($summits as $s) {
-        if (empty($s['sota_ref']) || !empty($s['gpx_file_path']) || (float)($s['hike_distance_mi'] ?? 0) > 0) continue;
+        if (empty($s['sota_ref'])) continue;
+        if (!empty($s['gpx_file_path'])) { $withTrack[strtoupper($s['sota_ref'])][(int)$s['id']] = basename($s['gpx_file_path']); continue; }
+        if ((float)($s['hike_distance_mi'] ?? 0) > 0) continue;
         $byRef[strtoupper($s['sota_ref'])][] = (int)$s['id'];
     }
-    if (!$byRef) return [];
-    $refs = array_keys($byRef);
-    $ph = implode(',', array_fill(0, count($refs), '?'));
-    try {
-        $st = $db->prepare("SELECT ds.sota_ref FROM discovered_summits ds WHERE ds.status = 'found' AND ds.sota_ref IN ($ph)
-                            AND NOT EXISTS (SELECT 1 FROM discovered_route_votes v WHERE v.sota_ref = ds.sota_ref AND v.planning_group_id = ?
-                                            AND v.verdict IN ('used', 'none_viable'))");
-        $st->execute(array_merge($refs, [(int)$group_id]));
-    } catch (Throwable $e) { return []; }   // tables not there: no pills
     $ids = [];
-    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ref) foreach ($byRef[$ref] as $id) $ids[$id] = true;
+    try {
+        if ($byRef) {
+            $refs = array_keys($byRef);
+            $ph = implode(',', array_fill(0, count($refs), '?'));
+            $st = $db->prepare("SELECT ds.sota_ref FROM discovered_summits ds WHERE ds.status = 'found' AND ds.sota_ref IN ($ph)
+                                AND NOT EXISTS (SELECT 1 FROM discovered_route_votes v WHERE v.sota_ref = ds.sota_ref AND v.planning_group_id = ?
+                                                AND v.verdict IN ('used', 'none_viable'))");
+            $st->execute(array_merge($refs, [(int)$group_id]));
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ref) foreach ($byRef[$ref] as $id) $ids[$id] = 'pick';
+        }
+        if ($withTrack) {
+            $refs = array_keys($withTrack);
+            $ph = implode(',', array_fill(0, count($refs), '?'));
+            $st = $db->prepare("SELECT DISTINCT v.sota_ref FROM discovered_route_votes v WHERE v.planning_group_id = ? AND v.verdict = 'used' AND v.sota_ref IN ($ph)
+                                AND NOT EXISTS (SELECT 1 FROM discovered_route_votes c WHERE c.sota_ref = v.sota_ref AND c.planning_group_id = v.planning_group_id
+                                                AND c.verdict = 'confirmed' AND c.created_at >= v.created_at)");
+            $st->execute(array_merge([(int)$group_id], $refs));
+            $used = $st->fetchAll(PDO::FETCH_COLUMN);
+            if ($used) require_once __DIR__ . '/gpx_edit_lib.php';
+            foreach ($used as $ref) foreach ($withTrack[$ref] as $id => $file) {
+                $found = strpos($file, 'disc_') === 0;
+                if (!$found) foreach (ge_history_load($id, $group_id)['versions'] as $v) {   // only summits where a found route was used
+                    if (($v['filename'] ?? basename($v['file_path'] ?? '')) === $file) { $found = strpos((string)($v['label'] ?? ''), 'Found route') === 0; break; }
+                }
+                if ($found) $ids[$id] = 'verify';
+            }
+        }
+    } catch (Throwable $e) { return $ids; }   // tables not there: no pills
     return $ids;
 }

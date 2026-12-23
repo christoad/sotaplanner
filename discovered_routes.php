@@ -6,8 +6,8 @@
  *   GET  ?ref=W6/CT-031&summit_id=N          routes, summit confidence, votes, mapped parking near the starts
  *   POST action=vote     ref, run, route, verdict (viable | not_viable | clear)
  *   POST action=use      summit_id, ref, run, route   (writes the dashboard's own GPX and fills in hike data)
- *   POST action=confirm  summit_id, ref, run, route   ("Looks right": clears "review required")
- *   POST action=none | none_undo  summit_id, ref      ("None of these work" for this dashboard: takes the summit off VERIFY)
+ *   POST action=confirm  summit_id, ref                ("Route checked" in the track box: takes the summit off Verify)
+ *   POST action=none | none_undo  summit_id, ref      ("None of these work" for this dashboard: takes the summit off Pick route)
  *   GET  ?action=mode&on=0|1&back=URL         Admin Mode's Discovery mode switch, then back to the page
  */
 require_once 'config.php';
@@ -104,7 +104,7 @@ if ($action === 'get') {
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') dr_fail('POST required', 405);
 
-// "None of these work" for this dashboard (or undo it): takes the summit off VERIFY, it stays Needs Research.
+// "None of these work" for this dashboard (or undo it): takes the summit off Pick route, it stays Needs Research.
 if ($action === 'none' || $action === 'none_undo') {
     if (isCrossSiteRequest()) dr_fail('Refused', 403);
     $s = dr_own_summit($db, $_POST['summit_id'] ?? 0, $ref, $current_group);
@@ -117,6 +117,19 @@ if ($action === 'none' || $action === 'none_undo') {
     }
     summit_log_event($db, (int)$s['id'], 'Discovered route', '', $action === 'none' ? 'None of the found routes work' : 'Undid "none of the found routes work"');
     dr_out(['ok' => true, 'votes' => dr_votes($db, $ref, $pubRun, $callsign, $current_group['id'])]);
+}
+// "Route checked" in the summit page track box: the found route in use was checked, so the dashboard stops showing Verify
+if ($action === 'confirm') {
+    if (isCrossSiteRequest()) dr_fail('Refused', 403);
+    $s = dr_own_summit($db, $_POST['summit_id'] ?? 0, $ref, $current_group);
+    $g = $db->prepare("SELECT file_path FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
+    $g->execute([(int)$s['id'], (int)$current_group['id']]);
+    $s['gpx_file_path'] = (string)$g->fetchColumn();
+    if ((dr_verify_ids($db, [$s], (int)$current_group['id'])[(int)$s['id']] ?? '') !== 'verify') dr_fail('The track in use is not a found route waiting to be checked. Reload the page.', 409);
+    $db->prepare("INSERT INTO discovered_route_votes (sota_ref, run_id, route_no, callsign, planning_group_id, verdict) VALUES (?, 0, -1, ?, ?, 'confirmed')")
+       ->execute([$ref, $callsign, $current_group['id']]);
+    summit_log_event($db, (int)$s['id'], 'Found route', 'Not hiked yet', 'Checked by ' . $callsign);
+    dr_out(['ok' => true]);
 }
 $run = (int)($_POST['run'] ?? 0);
 $no  = (int)($_POST['route'] ?? -1);
@@ -139,15 +152,6 @@ if ($action === 'vote') {
            ->execute([$ref, $run, $no, $route['start_lat'], $route['start_lon'], $callsign, $current_group['id'] ?? null, $verdict]);
     }
     dr_out(['ok' => true, 'votes' => dr_votes($db, $ref, $run, $callsign, $current_group['id'] ?? 0)]);
-}
-
-if ($action === 'confirm') {
-    $s = dr_own_summit($db, $_POST['summit_id'] ?? 0, $ref, $current_group);
-    $db->prepare("INSERT INTO discovered_route_votes (sota_ref, run_id, route_no, start_lat, start_lon, callsign, planning_group_id, verdict)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed')")
-       ->execute([$ref, $run, $no, $route['start_lat'], $route['start_lon'], $callsign, $current_group['id']]);
-    summit_log_event($db, (int)$s['id'], 'Discovered route', 'Review required', 'Route ' . ($route['rank_shown'] ?: $no + 1) . ' confirmed');
-    dr_out(['ok' => true, 'votes' => dr_votes($db, $ref, $run, $callsign, $current_group['id'])]);
 }
 
 if ($action === 'use') {
@@ -191,7 +195,7 @@ if ($action === 'use') {
             $g['elevation_gain'], $g['elevation_loss'], $g['num_points'], $g['summit_lat'], $g['summit_lon'],
             $g['using_api'] ? 1 : 0, $g['activation_zone_polygon'], $g['activation_zone_method'],
         ]);
-        // Fill in the hike data straight away (Chris, 2026-11-24); the panel shows "review required" until confirmed.
+        // Fill in the hike data straight away (Chris, 2026-11-24); the dashboard shows Verify until someone presses "Route checked".
         $db->prepare("UPDATE summits SET trailhead_lat = ?, trailhead_lng = ?, trailhead_manual = 0,
                           hike_distance_mi = ?, hike_elevation_gain_ft = ?, gpx_source = 'discovered', gpx_opted_out = 0
                       WHERE id = ?")

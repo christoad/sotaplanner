@@ -26,7 +26,6 @@
 }
 .dr-notice-info   { background: var(--bg-2); color: var(--ink-2); }
 .dr-notice-review { background: var(--orange-bg); color: oklch(42% 0.12 58); border: 1px solid oklch(86% 0.08 58); }
-.dr-notice-ok     { background: var(--green-bg); color: var(--green); border: 1px solid oklch(85% 0.07 155); }
 .dr-notice .btn { margin-left: auto; }
 .dr-legend { display: flex; gap: 0.9rem; flex-wrap: wrap; font-size: 0.72rem; color: var(--ink-3); margin: 0.4rem 0 0.75rem; }
 .dr-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
@@ -132,3 +131,9 @@
 
 /* .btn sets display, which would beat the hidden attribute */
 .dr-more [hidden] { display: none; }
+
+/* Routes the user marked Not viable (Chris, 2026-12-20): greyed out, still clickable to undo the vote */
+.dr-card.dr-nv { background: var(--bg-2); filter: grayscale(1); opacity: 0.55; transition: opacity 0.15s; }
+.dr-card.dr-nv:hover, .dr-card.dr-nv:focus-within { opacity: 0.85; }
+.dr-more.dr-more-nv { background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: var(--r-md); padding: 0.6rem 0.75rem; }
+.dr-more.dr-more-nv #dr-more-lead { font-weight: 600; color: var(--ink); }

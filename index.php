@@ -4,7 +4,7 @@ error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
 require_once 'config.php';
-require_once 'discovered_routes_lib.php';   // VERIFY pill for summits with found routes (beta testers, Admin Mode Discovery mode)
+require_once 'discovered_routes_lib.php';   // Pick route / Verify pills for summits with found routes (beta testers, Admin Mode Discovery mode)
 session_start();
 requireLogin();
 
@@ -703,8 +703,13 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
             <?php endif; ?>
         </td>
         <td class="td-status">
-            <?php if (isset($GLOBALS['dr_verify'][$summit['id']]) && in_array($summit['status'], ['nominated', 'researched', 'activated'], true) && !($summit['status'] === 'activated' && $activated_this_year)): ?>
-                <span class="badge badge-verify" title="Routes were found for this summit. Open it to pick one.">Verify</span>
+            <?php $dr_pill = $GLOBALS['dr_verify'][$summit['id']] ?? null;
+                  if ($dr_pill && in_array($summit['status'], ['nominated', 'researched', 'ready', 'activated'], true) && !($summit['status'] === 'activated' && $activated_this_year)): ?>
+                <?php if ($dr_pill === 'verify'): ?>
+                <span class="badge badge-verify" title="The track in use is a route SOTAplanner found. Nobody has hiked it yet, so check it before you go.">Verify</span>
+                <?php else: ?>
+                <span class="badge badge-pick" title="Routes were found for this summit. Open it to pick one.">Pick route</span>
+                <?php endif; ?>
             <?php elseif ($summit['status'] === 'activated'): ?>
                 <?php if ($activated_this_year): ?>
                     <span class="badge badge-activated">Activated <?= date('Y', strtotime($summit['last_activated_date'])) ?></span>
@@ -1222,7 +1227,8 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
     .badge-hard        { background: var(--red-bg);    color: var(--red); }
     .badge-drive-up    { background: var(--blue-bg);   color: var(--blue); }
     .badge-nominated   { background: var(--blue-bg);   color: var(--blue); }
-    .badge-verify      { background: var(--blue);      color: #fff; }   /* found routes waiting for a pick (dr_verify_ids) */
+    .badge-pick        { background: var(--blue);      color: #fff; }   /* found routes waiting for a pick (dr_verify_ids) */
+    .badge-verify      { background: var(--accent);    color: #fff; }   /* a found route is in use, nobody has hiked it yet */
     .badge-researched  { background: var(--orange-bg); color: var(--orange); }
     .badge-ready       { background: var(--green-bg);  color: var(--green); }
     .badge-activated   { background: var(--gray-bg);   color: var(--gray-badge); }

@@ -27,8 +27,8 @@ $cfg = [
     'summitId' => $summit_id,
     'fresh'    => !empty($_GET['new']),
     // "Edit in the GPX editor" on a discovered route: that route is the starting track (only while it is the published one)
-    // disc=<run>-<route> is a published route; disc=live-<route> one from the user's latest Find routes search
-    'disc'     => (!empty($_GET['new']) && preg_match('/^(\d+|live)-(\d+)$/', (string)($_GET['disc'] ?? ''), $dm) && !empty($summit['sota_ref']))
+    // disc=<run>-<route> is a published route (Auto-Discover runs are negative); disc=live-<route> one from the user's latest Find routes search
+    'disc'     => (!empty($_GET['new']) && preg_match('/^(-?\d+|live)-(\d+)$/', (string)($_GET['disc'] ?? ''), $dm) && !empty($summit['sota_ref']))
                   ? ($dm[1] === 'live' ? dr_editor_live_route($summit, $callsign, $dm[2]) : dr_editor_route($db, $summit['sota_ref'], $dm[1], $dm[2]))
                   : null,   // "Draw a new track": start on an empty map; the track in use stays in the list
     'units'    => $user_units === 'metric' ? 'metric' : 'imperial',

@@ -98,7 +98,7 @@ return [
         // Status 'next' until Chris opens it to testers: then set 'testing' and 'since' here AND turn on the beta switch
         // (discovered_publish.php, Admin Mode). Testers cannot see Find routes or the panel while that switch is off.
         'key'     => 'discovered_routes',
-        'name'    => 'Find routes automatically',
+        'name'    => 'Discover routes',
         'status'  => 'next',
         'summary' => 'Many summits have no recorded track yet. SOTAplanner can now look for hiking routes on its own: it searches the trails and roads '
                    . 'in OpenStreetMap from the summit down to every spot you could drive to, and from every parking lot and trailhead mapped nearby. '
@@ -117,7 +117,7 @@ return [
             [
                 'title'  => 'Find routes for a summit you know',
                 'steps'  => [
-                    'Open a summit on your dashboard that you have hiked. In the GPX Track box, click + Add, then Find routes automatically.',
+                    'Open a summit on your dashboard that you have hiked. In the GPX Track box, click + Add, then Auto-Discover routes.',
                     'Wait for the search (about 15 to 25 seconds). Every route found is listed, best first, with the top 3 in color on the map.',
                     'Hover or tap a route to highlight it on the map. Open "Map check" and "Why this rating" on a few routes.',
                     'Try the sort (Shortest hike, Least climb, Map check) and the two filters.',
@@ -145,10 +145,20 @@ return [
             [
                 'title'  => 'A summit with no track: the Possible routes panel',
                 'steps'  => [
-                    'Open a summit with no track and no hike data of its own that has routes found ahead of time (for now: summits in Connecticut, W1/CB, W1/HH and W1/MR).',
+                    'Open a summit with no track and no hike data of its own that has routes found ahead of time (summits that were on a tester dashboard on December 20, 2026, with no GPX track).',
                     'Above the map, the Possible routes panel shows up to 3 routes. Mark each one Looks viable or Not viable.',
                 ],
                 'expect' => 'Your votes are counted on each card. Use this route fills in the hike data.',
+            ],
+            [
+                'title'  => 'Discover routes for a summit you just added',
+                'steps'  => [
+                    'Add a summit with no GPX track to your dashboard (one nobody has recorded a track for).',
+                    'Open it. The GPX Track box says No GPX routes available. Click Auto-Discover routes and watch the search run.',
+                    'When it finishes, the top 3 routes show above the map. Mark any that would not work as Not viable (the tile turns grey).',
+                    'If none of the 3 work, click See all routes found and pick one from the full list; otherwise click Use this route on the best one.',
+                ],
+                'expect' => 'The search finds routes for the new summit, and the one you pick becomes its track with distance, climb and hike time filled in.',
             ],
         ],
     ],

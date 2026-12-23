@@ -154,7 +154,7 @@ window.DRUI = (function () {
   function restyle() {
     var f = hover !== null ? hover : active;
     if (map) Object.keys(layers).forEach(function (k) {
-      var it = layers[k], on = +k === f, dim = f !== null && !on;
+      var it = layers[k], on = +k === f, dim = (f !== null && !on) || (f === null && nv(+k));
       it.lines.forEach(function (x) {
         x.l.setStyle({ weight: on ? x.w + 3 : x.w, opacity: dim ? x.o * 0.22 : (on ? 1 : x.o) });
       });
@@ -170,6 +170,8 @@ window.DRUI = (function () {
       c.classList.toggle('dr-dim', f !== null && i !== f);
     });
   }
+  // Did this user mark route i Not viable? Its card turns grey and its line stays faint (Chris, 2026-12-20).
+  function nv(i) { var v = data && data.votes, r = data && data.routes[i]; return !!(v && v.mine && r && v.mine[r.no] === 'not_viable'); }
   function select(i) {
     active = active === i ? null : i;
     restyle();
@@ -187,14 +189,9 @@ window.DRUI = (function () {
   function renderNotice() {
     var v = data.votes || {}, n = el('dr-notice'), html = '';
     var used = v.used && C.usingDiscovered ? data.routes.filter(function (r) { return r.no === v.used.no; })[0] : null;
-    if (used && !v.confirmed) {
-      html = '<div class="dr-notice dr-notice-review"><span><strong>Review required.</strong> This dashboard uses Route ' + used.rank +
-        ', a computer generated route. Check it on the map before you go.</span>' +
-        '<button type="button" class="btn btn-ghost btn-sm" id="dr-confirm">Looks right</button></div>';
-    } else if (used && v.confirmed) {
-      html = '<div class="dr-notice dr-notice-ok">This dashboard uses Route ' + used.rank + ', confirmed by ' + esc(v.confirmed.by) + '.</div>';
-    } else if (v.none) {
-      html = '<div class="dr-notice dr-notice-info"><span>' + esc(v.none.by) + ' marked none of these routes as working for this dashboard, so it no longer shows Verify.</span>' +
+    // A found route in use is flagged in the GPX track box ("Route checked"), not here
+    if (v.none) {
+      html = '<div class="dr-notice dr-notice-info"><span>' + esc(v.none.by) + ' marked none of these routes as working for this dashboard, so it no longer shows Pick route.</span>' +
         '<button type="button" class="btn btn-ghost btn-sm" id="dr-none-undo">Undo</button></div>';
     } else if (C.ownRoute) {
       html = '<div class="dr-notice dr-notice-info">This summit already has a route of its own (the brown line on the map). Discovered routes are shown next to it because Discovery mode is on.</div>';
@@ -208,14 +205,6 @@ window.DRUI = (function () {
     }
     var undo = el('dr-none-undo');
     if (undo) undo.onclick = function () { setNone('none_undo', undo); };
-    var b = el('dr-confirm');
-    if (b) b.onclick = function () {
-      b.disabled = true;
-      post({ action: 'confirm', ref: C.ref, summit_id: C.summitId, run: data.run_id, route: used.no }).then(function (j) {
-        if (!j.ok) { b.disabled = false; alertBox(j.error); return; }
-        data.votes = j.votes; renderNotice();
-      });
-    };
   }
   function setNone(action, btn) {
     btn.disabled = true;
@@ -247,7 +236,7 @@ window.DRUI = (function () {
       else if (confirmUse === i) useBtn = '<div class="dr-confirm-row"><span>' + (C.ownRoute || C.usingDiscovered ? 'Replace the current route?' : 'Fill in hike data from this route?') +
         '</span><span class="dr-confirm-btns"><button type="button" class="btn btn-primary btn-sm" data-act="use-yes">Yes, use it</button><button type="button" class="btn btn-ghost btn-sm" data-act="use-no">Cancel</button></span></div>';
       else useBtn = '<button type="button" class="btn btn-primary btn-sm dr-use" data-act="use">Use this route</button>';
-      html += '<div class="dr-card' + (usedNo === r.no ? ' dr-used' : '') + (active === i ? ' dr-active' : '') + '" data-i="' + i + '" style="--dr-color:' + COLORS[i] + '">' +
+      html += '<div class="dr-card' + (usedNo === r.no ? ' dr-used' : '') + (mine === 'not_viable' ? ' dr-nv' : '') + (active === i ? ' dr-active' : '') + '" data-i="' + i + '" style="--dr-color:' + COLORS[i] + '">' +
         '<div class="dr-card-top"><span class="dr-card-name" style="color:' + COLORS[i] + '">' + DRUI.dot(r.check) + 'Route ' + r.rank + '</span>' + level(r.band, r.confidence) + '</div>' +
         '<div class="dr-start">' + esc(r.label) + '</div>' +
         '<div class="dr-stats"><span><b>' + dist(r.dist_m * 2) + '</b> round trip</span><span><b>' + climb(r.gain_m) + '</b> climb</span><span><b>' + dur(r.rt_min) + '</b> hike</span></div>' +
@@ -263,6 +252,15 @@ window.DRUI = (function () {
     });
     el('dr-cards').innerHTML = html;
     restyle();
+    // All shown routes marked Not viable: point to the full list of routes found
+    var allNv = data.routes.length > 0 && data.routes.every(function (r, i) { return nv(i); });
+    var all = el('dr-all'), lead = el('dr-more-lead');
+    if (all) {
+      all.className = 'btn btn-sm ' + (allNv ? 'btn-primary' : 'btn-ghost');
+      all.textContent = data.n_routes > data.routes.length ? 'See all ' + data.n_routes + ' routes found' : 'See all routes found';
+      lead.textContent = allNv ? 'None of the top ' + data.routes.length + ' work?' : 'None of these fit?';
+      all.parentNode.classList.toggle('dr-more-nv', allNv);
+    }
   }
   el('dr-cards').addEventListener('mouseover', function (e) {
     var card = e.target.closest('.dr-card'), i = card ? +card.dataset.i : null;
@@ -301,6 +299,8 @@ window.DRUI = (function () {
       data = j;
       if (!j.routes || !j.routes.length) {
         el('dr-cards').innerHTML = '<div class="dr-empty">' + (j.status === 'none' ? 'Trail discovery searched this summit and found no route to a road or parking spot. It stays Needs Research.' : 'No discovered routes for this summit.') + '</div>';
+        var more = el('dr-more-lead');
+        if (more) more.parentNode.style.display = 'none';   // nothing to list or reject
         return;
       }
       if (j.band) el('dr-summit-conf').innerHTML = DRUI.summitLevel(j.band) + (j.god && j.confidence != null ? ' <span class="dr-pct">(' + j.confidence + '%)</span>' : '');

@@ -2145,6 +2145,14 @@ if ($tl_show) {
         }
         unset($t);
         $gx_has    = (bool)$gx_tracks;
+        // Auto-Discover (Chris, 2026-12-20): a summit with no track and no hike data of its own can search for routes right here.
+        // The result is published for the summit, so the Possible routes panel above the map shows the top 3 (dr_render_panel()).
+        $gx_auto   = !$gx_has && empty($summit['hike_distance_mi']) && !empty($summit['sota_ref']) && dr_panel_on();
+        $gx_auto_st = $gx_auto ? dr_published_status($db, $summit['sota_ref']) : null;
+        $gx_beta_tag = dr_public() ? 'NEW' : (dr_beta() ? 'BETA' : 'DISCOVERY');
+        // The track in use is a found route nobody has checked yet (the dashboard shows Verify): say so, with "Route checked"
+        $gx_verify = $gpx_data && $current_group && !empty($summit['sota_ref'])
+            && (dr_verify_ids($db, [['id' => $summit_id, 'sota_ref' => $summit['sota_ref'], 'gpx_file_path' => $gpx_data['file_path'] ?? '']], $current_group['id'])[$summit_id] ?? '') === 'verify';
         // Edits saved by other dashboards that have this summit (shared with everyone)
         $gx_shared = ge_shared_edits($db, $summit['sota_ref'] ?? '', $summit_id);
         $gx_local_paths = array_flip(array_filter(array_map(fn($v) => $v['file_path'] ?? '', $gx_hist['versions'])));
@@ -2164,6 +2172,32 @@ if ($tl_show) {
           <?php if ($gx_has): ?>
             <div class="gx-add-head"><span>Add a track</span><button type="button" class="gx-x" id="gxAddX" aria-label="Close">
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+          <?php elseif ($gx_auto): ?>
+            <div class="gx-auto" id="gxAuto">
+              <div class="gx-auto-title" id="gxAutoTitle">No GPX routes available</div>
+              <?php if ($gx_auto_st === 'found'): ?>
+                <p class="gx-auto-p">Auto-Discover found routes for this summit. The top 3 are shown above the map.</p>
+                <a class="btn btn-ghost btn-sm" href="#dr-panel">Show the routes</a>
+              <?php else: ?>
+                <p class="gx-auto-p"><?= $gx_auto_st === 'none'
+                    ? 'Auto-Discover already searched this summit and found no way to the top from a road or parking spot. You can search again.'
+                    : 'SOTAplanner can search the trails and roads around the summit for ways to the top.' ?></p>
+                <button type="button" class="btn btn-primary gx-auto-btn" id="gxAutoBtn"><?= $gx_auto_st === 'none' ? 'Search again' : 'Auto-Discover routes' ?> <span class="gx-beta gx-beta-inv"><?= $gx_beta_tag ?></span></button>
+                <div class="gx-auto-run" id="gxAutoRun" role="status" aria-live="polite" hidden>
+                  <svg class="gx-auto-svg" viewBox="0 0 200 120" aria-hidden="true">
+                    <g class="gx-rings"><circle cx="112" cy="30" r="10"/><circle cx="112" cy="30" r="10"/><circle cx="112" cy="30" r="10"/></g>
+                    <path d="M8 112 L62 58 L80 72 L112 30 L150 76 L166 64 L194 112 Z" fill="var(--bg-2)" stroke="var(--border-2)" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path id="gxTrail" class="gx-trail" d="M30 110 C 52 100, 70 96, 74 86 S 96 74, 92 62 S 108 44, 112 32" fill="none"/>
+                    <circle r="4.5" fill="var(--accent)"><animateMotion dur="3.2s" repeatCount="indefinite" rotate="auto"><mpath href="#gxTrail"/></animateMotion></circle>
+                    <circle cx="112" cy="30" r="3.5" fill="var(--red)"/>
+                  </svg>
+                  <div class="gx-auto-msg" id="gxAutoMsg">Searching the trails around the summit</div>
+                  <div class="gx-auto-sub"><span id="gxAutoSec">0</span> s · usually 15 to 30 seconds, up to 2 minutes on big mountains</div>
+                </div>
+                <div class="gx-auto-err" id="gxAutoErr" role="alert" hidden></div>
+              <?php endif; ?>
+            </div>
+            <div class="gx-or"><span>or add a track yourself</span></div>
           <?php else: ?>
             <p class="gx-lead"><?= ($gx_shared ? 'No track for this summit yet. Use one another SOTAplanner user edited, pick a route from SOTA Maps, or add your own GPX file' : 'No track for this summit yet. Pick a route from SOTA Maps or add your own GPX file') . (canSeeBeta() ? ', or draw one.' : '.') ?></p>
           <?php endif; ?>
@@ -2195,6 +2229,16 @@ if ($tl_show) {
           <?php if (!empty($summit['sota_ref'])): ?>
             <div class="gx-label"<?= $gx_shared ? ' style="margin-top:0.8rem;"' : '' ?>>From SOTA Maps</div>
             <div class="gx-smp" id="gxSmp"><div class="gx-smp-msg">Looking for routes on SOTA Maps...</div></div>
+            <?php if (dr_panel_on() && !$gx_auto): // Discover routes (find_routes.php): beta switch, or Admin Mode Discovery mode, until launch ?>
+              <div class="gx-or"><span>or let SOTAplanner find one</span></div>
+              <a class="gx-draw" href="find_routes.php?id=<?= (int)$summit_id ?>">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M8 13l2-3 2 2 2-3"/></svg>
+                <span>
+                  <span class="gx-draw-t">Auto-Discover routes <span class="gx-beta"><?= $gx_beta_tag ?></span></span>
+                  <span class="gx-draw-m">Every route found for this summit, on a map. Change the search, compare the routes and pick one.<?= $gx_has ? ' The track you have now stays in your list.' : '' ?></span>
+                </span>
+              </a>
+            <?php endif; ?>
             <div class="gx-or"><span>or upload your own</span></div>
           <?php endif; ?>
           <form method="POST" enctype="multipart/form-data">
@@ -2212,15 +2256,6 @@ if ($tl_show) {
               <span>
                 <span class="gx-draw-t">Draw a new track <span class="gx-beta">BETA</span></span>
                 <span class="gx-draw-m">Opens the GPX editor on an empty map.<?= $gx_has ? ' The tracks you have now stay in your list.' : '' ?></span>
-              </span>
-            </a>
-          <?php endif; ?>
-          <?php if (dr_panel_on() && !empty($summit['sota_ref'])): // Find routes (find_routes.php): Admin Mode Discovery mode until launch ?>
-            <a class="gx-draw" href="find_routes.php?id=<?= (int)$summit_id ?>" style="margin-top:0.5rem;">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M8 13l2-3 2 2 2-3"/></svg>
-              <span>
-                <span class="gx-draw-t">Find routes automatically <span class="gx-beta"><?= dr_public() ? 'NEW' : (isAdminMode() ? 'DISCOVERY' : 'BETA') ?></span></span>
-                <span class="gx-draw-m">Searches the map for every way to the top. Change the search, compare the routes and pick one.</span>
               </span>
             </a>
           <?php endif; ?>
@@ -2268,6 +2303,13 @@ if ($tl_show) {
               <span class="gx-pill" title="Detected from the track"><?= htmlspecialchars($gx_track_type_label) ?></span>
               <?php if (!($gpx_data['elevation_gain'] > 0)): ?><span class="gx-pill gx-warn">No elevation data</span><?php endif; ?>
             </div>
+
+            <?php if ($gx_verify): ?>
+              <div class="gx-verify" id="gxVerify">
+                <span><strong>Not hiked yet.</strong> SOTAplanner found this route from map data. Check it on the map before you go.</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="gxVerifyBtn">Route checked</button>
+              </div>
+            <?php endif; ?>
 
             <div class="gx-actions">
               <a href="load_gpx.php?id=<?= $gpx_data['id'] ?>" download="<?= htmlspecialchars($gpx_download_name) ?>" class="btn btn-ghost btn-sm">Download</a>
@@ -2326,6 +2368,23 @@ if ($tl_show) {
         .gx-switch { margin-top:0.6rem; padding:0.6rem 0.7rem; border-radius:var(--r-md); background:oklch(95% 0.04 305); border:1px solid oklch(84% 0.07 305); }
         .gx-switch[hidden] { display:none; }
         .gx-hint { font-size:0.72rem; color:var(--ink-3); margin-top:0.45rem; line-height:1.4; }
+        .gx-auto { text-align:center; padding:0.9rem 0.6rem 0.4rem; }
+        .gx-auto-title { font-size:1rem; font-weight:600; color:var(--ink); }
+        .gx-auto-p { font-size:0.8rem; color:var(--ink-2); line-height:1.45; margin:0.35rem 0 0.8rem; }
+        .gx-auto-btn { height:42px; padding:0 1.2rem; font-size:0.92rem; }
+        .gx-auto-btn[hidden], .gx-auto-run[hidden], .gx-auto-err[hidden] { display:none; }
+        .gx-beta.gx-beta-inv { background:rgba(255,255,255,0.18); color:#fff; }
+        .gx-auto-svg { display:block; width:100%; max-width:240px; margin:0.2rem auto 0.4rem; }
+        .gx-trail { stroke:var(--accent); stroke-width:2.5; stroke-linecap:round; stroke-dasharray:5 6; animation:gxDash 1.2s linear infinite; }
+        @keyframes gxDash { to { stroke-dashoffset:-22; } }
+        .gx-rings circle { fill:none; stroke:var(--blue); stroke-width:1.5; opacity:0; transform-origin:112px 30px; animation:gxRing 2.4s ease-out infinite; }
+        .gx-rings circle:nth-child(2) { animation-delay:0.8s; }
+        .gx-rings circle:nth-child(3) { animation-delay:1.6s; }
+        @keyframes gxRing { 0% { transform:scale(0.6); opacity:0.7; } 100% { transform:scale(6); opacity:0; } }
+        .gx-auto-msg { font-size:0.9rem; font-weight:600; color:var(--ink); min-height:1.3em; }
+        .gx-auto-sub { font-size:0.74rem; color:var(--ink-3); margin-top:0.2rem; }
+        .gx-auto-err { margin-top:0.7rem; padding:0.55rem 0.7rem; border-radius:var(--r-md); background:var(--red-bg); color:var(--red); font-size:0.8rem; text-align:left; }
+        @media (prefers-reduced-motion: reduce) { .gx-trail, .gx-rings circle { animation:none; } .gx-rings circle { opacity:0.25; transform:scale(3); } }
         .gx-draw { display:flex; align-items:center; gap:0.65rem; padding:0.7rem 0.8rem; border:1px solid var(--border-2); border-radius:var(--r-lg); background:var(--surface); color:var(--ink-2); text-decoration:none; transition:border-color 0.15s, background 0.15s; }
         .gx-draw:hover { border-color:var(--accent); background:var(--accent-bg); color:var(--ink); text-decoration:none; }
         .gx-draw > svg { flex-shrink:0; opacity:0.6; }
@@ -2342,7 +2401,10 @@ if ($tl_show) {
         .gx-stop { border:none; background:none; padding:0.25rem 0.2rem; font-family:var(--font-sans); font-size:0.75rem; color:var(--ink-3); cursor:pointer; }
         .gx-stop:hover { color:var(--red); text-decoration:underline; }
         /* While another track is previewed, hide the controls that act on the track in use (Chris, 2026-12-10: Rename renamed the wrong track) */
-        .gx-previewing .gx-props, .gx-previewing .gx-actions, .gx-previewing .gx-name { display:none; }
+        .gx-previewing .gx-props, .gx-previewing .gx-actions, .gx-previewing .gx-name, .gx-previewing .gx-verify { display:none; }
+        .gx-verify { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-top:0.6rem; padding:0.5rem 0.65rem; border-radius:var(--r-md);
+                     background:var(--accent-bg); border:1px solid var(--accent-border); color:var(--accent-2); font-size:0.8rem; line-height:1.4; }
+        .gx-verify span { flex:1 1 14rem; }
         .gx-name { margin-top:0.7rem; }
         .gx-name[hidden] { display:none; }
         .gx-name-row { display:flex; gap:0.35rem; }
@@ -2473,6 +2535,59 @@ if ($tl_show) {
           .then(function (r) { return r.json(); })
           .then(renderRoutes)
           .catch(function () { list.innerHTML = '<div class="gx-smp-msg">SOTA Maps could not be reached. Try again later, or upload a file below.</div>'; });
+
+        // "Route checked": the found route in use was checked, so the dashboard stops showing Verify
+        var verBtn = document.getElementById('gxVerifyBtn');
+        if (verBtn) verBtn.addEventListener('click', function () {
+          verBtn.disabled = true;
+          fetch('discovered_routes.php', { method: 'POST', credentials: 'same-origin',
+                body: new URLSearchParams({ action: 'confirm', ref: <?= json_encode(strtoupper((string)$summit['sota_ref'])) ?>, summit_id: SID }) })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+              if (!j.ok) throw new Error(j.error);
+              document.getElementById('gxVerify').innerHTML = '<span>Marked as checked. The dashboard no longer shows Verify for this summit.</span>';
+            })
+            .catch(function (e) { verBtn.disabled = false; verBtn.previousElementSibling.textContent = (e && e.message) || 'Could not save. Try again.'; });
+        });
+
+        // Auto-Discover: search for routes (find_routes.php, action=discover), then reload to show the top 3 above the map
+        var autoBtn = document.getElementById('gxAutoBtn');
+        if (autoBtn) {
+          var STEPS = ['Searching the trails around the summit', 'Checking parking lots and trailheads nearby', 'Following each trail down to a road',
+                       'Checking which roads a car can reach', 'Comparing the routes', 'Still searching: big mountains take longer'];
+          autoBtn.addEventListener('click', function () {
+            var run = document.getElementById('gxAutoRun'), err = document.getElementById('gxAutoErr'), t0 = Date.now();
+            autoBtn.hidden = true; err.hidden = true; run.hidden = false;
+            var svg = run.querySelector('svg');
+            if (svg && window.matchMedia('(prefers-reduced-motion: reduce)').matches && svg.pauseAnimations) svg.pauseAnimations();
+            var tick = setInterval(function () {
+              var sec = Math.round((Date.now() - t0) / 1000);
+              document.getElementById('gxAutoSec').textContent = sec;
+              document.getElementById('gxAutoMsg').textContent = STEPS[Math.min(STEPS.length - 1, Math.floor(sec / 6))];
+            }, 1000);
+            fetch('find_routes.php', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'discover', id: SID }) })
+              .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Unexpected answer from the server (HTTP ' + r.status + ').' }; }); })
+              .catch(function () { return { ok: false, error: 'The connection was lost during the search. Check your connection and try again.' }; })
+              .then(function (j) {
+                if (j.ok) {
+                  document.getElementById('gxAutoMsg').textContent = j.status === 'none' ? 'No route found. Loading...' : 'Routes found. Loading...';
+                  location.hash = 'dr-panel';
+                  location.reload();
+                  return;
+                }
+                clearInterval(tick);
+                run.hidden = true; autoBtn.hidden = false;
+                err.textContent = j.error || 'The search failed. Try again in a minute.';
+                err.hidden = false;
+              });
+          });
+        }
+        // If SOTA Maps has routes after all, "No GPX routes available" is not true: the summit just has none in use
+        if (list && document.getElementById('gxAutoTitle')) {
+          new MutationObserver(function () {
+            if (list.querySelector('.gx-smp-row')) document.getElementById('gxAutoTitle').textContent = 'No GPX track in use yet';
+          }).observe(list, { childList: true });
+        }
       })();
       </script>
 

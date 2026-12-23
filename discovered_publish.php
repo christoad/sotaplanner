@@ -126,7 +126,7 @@ td { padding:0.45rem 0.5rem; border-bottom:1px solid var(--bg-2); vertical-align
   </div>
 
   <div class="msg <?= dr_beta() ? 'msg-success' : 'msg-info' ?>">
-    <span>Beta switch <span class="mono">discovered_routes_beta</span>: <strong><?= dr_beta() ? 'ON: beta testers see Find routes and the panel (summits with no hike data of their own)' : 'Off: beta testers see nothing' ?></strong></span>
+    <span>Beta switch <span class="mono">discovered_routes_beta</span>: <strong><?= dr_beta() ? 'ON: beta testers (and you) see Discover routes and the panel (summits with no hike data of their own)' : 'Off: beta testers see nothing' ?></strong></span>
     <form method="post" style="display:inline"><input type="hidden" name="beta_switch" value="<?= dr_beta() ? '0' : '1' ?>">
       <button class="btn btn-ghost btn-sm" type="submit"><?= dr_beta() ? 'Turn off' : 'Turn on for beta testers' ?></button></form>
   </div>

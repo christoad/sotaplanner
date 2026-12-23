@@ -9,6 +9,8 @@
  *   GET  ?id=N&action=last             the user's latest search for this summit (saved file), if any
  *   POST action=run, id, max_km, source, spacing_km, profile    search now (15 to 90 s), save it, return it
  *   POST action=use, id, route         save that route as the summit's track (track history keeps the old one)
+ *   POST action=discover, id           Auto-Discover on the summit page: search with the default settings and publish the
+ *                                      result for the summit (all dashboards), so its Possible routes panel shows the top 3
  *
  * The latest search per user and summit is kept in sota_discovered/live/ (dr_live_path()), so "Use this route"
  * and "Edit in the GPX editor" (gpx_editor.php?disc=live-N) work on exactly what the user saw.
@@ -94,12 +96,15 @@ if ($action === 'last') {
     fr_out(['precomputed' => !empty($d['precomputed'])] + fr_view($db, $d, $pace));
 }
 
-if ($action === 'run' || $action === 'use') {
+if ($action === 'run' || $action === 'use' || $action === 'discover') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fr_fail('POST required', 405);
     if (isCrossSiteRequest()) fr_fail('Refused', 403);
 }
 
-if ($action === 'run') {
+// Someone already found routes for this summit (another dashboard, or a second tab): nothing to search
+if ($action === 'discover' && dr_published_status($db, $summit['sota_ref']) === 'found') fr_out(['ok' => true, 'status' => 'found']);
+
+if ($action === 'run' || $action === 'discover') {
     // One search at a time per user: each one sends a few hundred route requests to our BRouter server.
     // Plus an hourly limit (FR_RUNS_PER_HOUR, Admin Mode exempt) so testers cannot run the AWS box's CPU credits down.
     $lockFile = dirname(dr_live_path($summit_id, $callsign)) . '/' . preg_replace('/[^A-Z0-9]/', '', strtoupper($callsign)) . '.lock';
@@ -112,6 +117,16 @@ if ($action === 'run') {
         $wait = max(1, (int)ceil(($recent[0] + 3600 - time()) / 60));
         fr_fail('You have run ' . FR_RUNS_PER_HOUR . ' searches in the last hour, the most allowed for now. Try again in ' . $wait . ' min.', 429);
     }
+    // One search at a time for everyone: BRouter allows 20 requests a second from our one address and a search sends
+    // about 14, so two at once get refused calls and thin results. A second search waits its turn (up to 60 s).
+    $shared = @fopen(dirname($lockFile) . '/_brouter_search.lock', 'c');
+    for ($i = 0; $shared && !flock($shared, LOCK_EX | LOCK_NB); $i++) {
+        if ($i >= 60) fr_fail('Another search is running on the route server. Try again in a minute.', 429);
+        sleep(1);
+    }
+    if (!$shared) fr_fail('Could not start the search on the server', 500);
+    // Someone else's search for this same summit may have finished while we waited
+    if ($action === 'discover' && dr_published_status($db, $summit['sota_ref']) === 'found') fr_out(['ok' => true, 'status' => 'found']);
     $in = [];
     foreach (['max_km', 'spacing_km', 'source', 'profile'] as $k) if (isset($_POST[$k])) $in[$k] = $_POST[$k];
     $d = td_discover($summit['sota_ref'], $in);   // td_clean_settings() keeps every setting to its allowed values
@@ -121,6 +136,13 @@ if ($action === 'run') {
     $d['searched_at'] = date('c');
     $d['searched_by'] = $callsign;
     if (!dr_live_save($summit_id, $callsign, $d)) fr_fail('Could not save the search on the server', 500);
+    if ($action === 'discover') {
+        $r = dr_publish_one($db, $d, dr_ondemand_run_id(), json_encode($d['settings'] ?? null), date('Y-m-d H:i:s'), $callsign);
+        flock($lock, LOCK_UN);
+        if (!$r['ok']) fr_fail('Routes were found but could not be saved: ' . $r['error'], 500);
+        logActivity($db, 'Auto-Discover', $summit['name'], $summit['sota_ref'] . ': ' . $r['routes'] . ' routes found');
+        fr_out(['ok' => true, 'status' => $r['routes'] ? 'found' : 'none', 'routes' => $r['routes']]);
+    }
     flock($lock, LOCK_UN);
     fr_out(fr_view($db, $d, $pace));
 }
