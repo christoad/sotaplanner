@@ -237,7 +237,10 @@ foreach ($summit_ids as $sid) {
 
     $stops[] = [
         'id' => (int)$s['id'], 'name' => $s['name'], 'ref' => $s['sota_ref'],
-        'points' => (int)$s['points'], 'difficulty' => $s['difficulty'], 'status' => $s['status'],
+        'points' => (int)$s['points'],
+        'bonus' => (!empty($s['bonus_points']) && isWinterBonusSeasonActive($s['latitude'])) ? (int)$s['bonus_points'] : 0,
+        'bonus_tip' => winterBonusSeasonText($s['bonus_points'] ?? 0, $s['latitude']),
+        'difficulty' => $s['difficulty'], 'status' => $s['status'],
         'lat' => $lat, 'lng' => $lng,
         'summit_lat' => (float)$s['latitude'], 'summit_lng' => (float)$s['longitude'], 'elev_m' => (float)($s['elevation_m'] ?? 0),
         'hike_min' => (int)$hike_min, 'dist_mi' => $dist, 'elev_ft' => $elev,
@@ -519,6 +522,7 @@ $SEG_COLORS = ['drive' => '#7A6858', 'hike' => '#6E8155', 'radio' => '#DE6E5A', 
 // Aggregate stats snapshot, persisted on save so the dashboard can show a
 // summary row for the whole route without recomputing hike/drive times live.
 $total_points_sum = array_sum(array_column($stops, 'points'));
+$total_bonus_sum = array_sum(array_column($stops, 'bonus'));
 $total_hike_min_sum = array_sum(array_column($stops, 'hike_min'));
 $total_drive_min_sum = array_sum(array_filter($leg_times)) + ($return_leg_time ?: 0);
 $total_dist_mi_sum = array_sum(array_map(fn($s) => $s['dist_mi'] ?? 0, $stops));
@@ -775,6 +779,8 @@ a:hover { text-decoration: underline; }
 .stat-cell { background: var(--surface); padding: 1rem 1.25rem; }
 .stat-cell-label { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); margin-bottom: 5px; }
 .stat-cell-val   { font-size: 1.1rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
+/* Winter bonus: browser tooltip (title), since the stat grid and tile row clip anything that overflows */
+.bonus-badge { font-size: 0.65em; font-weight: 700; color: var(--orange); margin-left: 2px; vertical-align: super; line-height: 1; cursor: help; }
 .stat-cell-sub   { font-size: 0.72rem; color: var(--ink-3); margin-top: 3px; }
 @media (max-width: 640px) { .stat-grid-4 { grid-template-columns: 1fr 1fr; } }
 
@@ -1328,7 +1334,7 @@ a:hover { text-decoration: underline; }
   <div class="stat-grid-4">
     <div class="stat-cell">
       <div class="stat-cell-label">Points</div>
-      <div class="stat-cell-val"><?= $total_points_sum ?: '—' ?></div>
+      <div class="stat-cell-val"><?= $total_points_sum ?: '—' ?><?php if ($total_bonus_sum): ?><span class="bonus-badge" title="+<?= $total_bonus_sum ?> winter bonus points from the summits on this route that are in their winter season now. Exact dates are set by each summit's SOTA association.">+<?= $total_bonus_sum ?></span><?php endif; ?></div>
       <div class="stat-cell-sub"><?= count($stops) ?> summit<?= count($stops) !== 1 ? 's' : '' ?></div>
     </div>
     <div class="stat-cell">
@@ -1494,7 +1500,7 @@ a:hover { text-decoration: underline; }
         <div class="tile-name"><?= htmlspecialchars($stop['name']) ?></div>
         <div class="tile-ref"><?= htmlspecialchars($stop['ref']) ?></div>
         <div class="tile-stats">
-          <div><span class="lbl">Points:</span> <?= $stop['points'] ?><?php if ($stop['difficulty']): ?> · <span class="badge badge-<?= htmlspecialchars($stop['difficulty']) ?>"><?= ucwords(str_replace('-', ' ', $stop['difficulty'])) ?></span><?php endif; ?></div>
+          <div><span class="lbl">Points:</span> <?= $stop['points'] ?><?php if ($stop['bonus']): ?><span class="bonus-badge" title="<?= htmlspecialchars($stop['bonus_tip']) ?>">+<?= $stop['bonus'] ?></span><?php endif; ?><?php if ($stop['difficulty']): ?> · <span class="badge badge-<?= htmlspecialchars($stop['difficulty']) ?>"><?= ucwords(str_replace('-', ' ', $stop['difficulty'])) ?></span><?php endif; ?></div>
           <div><span class="lbl">Travel here:</span> <?= $on_foot ? '-' : ($leg_times[$i] ? formatTime($leg_times[$i]) : '—') ?></div>
           <div><span class="lbl">Hike:</span> <?= $alt_ret ? 'On the way down' : ($stop['up_min'] ? formatTime($stop['up_min']) : ($stop['is_drive_up'] ? 'Drive up' : '—')) ?><?= (($stop['alt']['method'] ?? '') === 'estimate') ? ' <span title="No trail track passes through this start point, so this is a straight-line estimate." style="color:var(--orange); font-weight:600;">(est.)</span>' : '' ?><?= (($stop['alt']['method'] ?? '') === 'brouter') ? ' <span title="Timed from a walkable route found on OpenStreetMap trails by BRouter. Climb figures from map data can run low, so treat it as an estimate." style="color:var(--orange); font-weight:600;">(est.)</span>' : '' ?><?= (($stop['alt']['method'] ?? '') === 'merged') ? ' <span title="Follows recorded GPX tracks where they exist and map trails (BRouter) between them. Timed from that path, so treat it as an estimate." style="color:var(--orange); font-weight:600;">(est.)</span>' : '' ?><?= (($stop['alt']['method'] ?? '') === 'tracks') ? ' <span title="No complete trail was found on the map, so this follows recorded GPX tracks from this route that join up. Timed from that path, so treat it as an estimate." style="color:var(--orange); font-weight:600;">(from tracks)</span>' : '' ?></div>
           <div class="act-stat" id="act-<?= $i ?>"><span class="lbl">On the air:</span> <span class="act-val"><?= (int)$stop['act_min'] ?> min<?= $stop['act_custom'] ? ' <span class="act-custom" title="Set for this summit; the rest use the route default">custom</span>' : '' ?></span><?php if (!$public_view): ?> <button type="button" class="act-edit" title="Change the time on the air at this summit" aria-label="Edit time on the air" onclick="editActTime(<?= $i ?>)"><?= $EDIT_SVG ?></button><?php endif; ?></div>
