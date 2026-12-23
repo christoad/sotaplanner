@@ -109,13 +109,19 @@ button { font-family:inherit; }
 .cur-pointer .leaflet-container { cursor:pointer; }
 .cur-move .leaflet-container { cursor:move; }
 .cur-pencil .leaflet-container { cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z' fill='%23E6B84A' stroke='%231C1B19' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 3 21, crosshair; }
-.map-btn { display:inline-flex; align-items:center; gap:0.4rem; background:var(--surface); border:1px solid var(--border-2); border-radius:var(--r-md); box-shadow:var(--shadow-sm); padding:0.3rem 0.65rem; font-size:0.75rem; font-weight:600; color:var(--ink-2); cursor:pointer; }
-.map-btn .dot { width:8px; height:8px; border-radius:50%; border:2px solid currentColor; }
-.map-btn.on { background:var(--accent); color:#1C1B19; border-color:var(--accent); }
-.map-btn.on .dot { background:#1C1B19; border-color:#1C1B19; }
 .anchor-ring { width:22px; height:22px; border-radius:50%; border:3px solid #E6B84A; box-shadow:0 0 0 2px rgba(0,0,0,0.35); animation:ring 1.4s ease-out infinite; }
 @keyframes ring { 0% { transform:scale(0.7); opacity:1; } 100% { transform:scale(1.5); opacity:0.25; } }
 @media (prefers-reduced-motion: reduce) { .anchor-ring { animation:none; } }
+/* Crop: until a handle is first moved, a callout points down at the handles and they pulse */
+.crop-coach { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); z-index:810; display:none; flex-direction:column; align-items:center; gap:2px; pointer-events:none; }
+.crop-coach .bubble { background:#E6B84A; color:#1C1B19; font-weight:700; font-size:0.9rem; padding:0.55rem 1rem; border-radius:var(--r-md); box-shadow:0 4px 16px rgba(0,0,0,0.45); text-align:center; max-width:min(440px, 80vw); line-height:1.35; }
+.crop-coach svg { color:#E6B84A; filter:drop-shadow(0 2px 3px rgba(0,0,0,0.5)); animation:coachBob 1.1s ease-in-out infinite; }
+.ge-map-wrap.coaching .crop-coach { display:flex; }
+.ge-map-wrap.coaching .map-hint { display:none; }
+.ge-profile.coaching .crop-grip .tab { animation:gripPulse 1.1s ease-in-out infinite; }
+@keyframes coachBob { 50% { transform:translateY(5px); } }
+@keyframes gripPulse { 50% { box-shadow:0 0 0 6px rgba(230,184,74,0.75); } }
+@media (prefers-reduced-motion: reduce) { .crop-coach svg, .ge-profile.coaching .crop-grip .tab { animation:none; } }
 .leaflet-tooltip.fix-lbl { font-size:0.7rem; font-weight:700; letter-spacing:0.04em; border:none; color:#fff; padding:0.1rem 0.45rem; box-shadow:0 1px 3px rgba(0,0,0,0.4); }
 .leaflet-tooltip.fix-lbl::before { display:none; }
 .leaflet-tooltip.fix-lbl.old { background:#C03030; } .leaflet-tooltip.fix-lbl.new { background:#2B5CA0; }
@@ -399,8 +405,8 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
           <div class="opt-row">
             <span class="opt-label">When a middle section is erased</span>
             <div class="radio-list">
-              <label><input type="radio" name="gapMode" value="trail" checked> Reconnect the two ends along trails</label>
-              <label><input type="radio" name="gapMode" value="straight"> Reconnect with a straight line</label>
+              <label><input type="radio" name="gapMode" value="straight" checked> Reconnect with a straight line</label>
+              <label><input type="radio" name="gapMode" value="trail"> Reconnect along trails (when the erased part strayed off the trail)</label>
               <label><input type="radio" name="gapMode" value="gap"> Leave a gap (two separate pieces)</label>
             </div>
           </div>
@@ -408,7 +414,7 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
 
         <div class="tool-pane" data-pane="crop">
           <h2>Crop</h2>
-          <p>Drag the green and red handles on the bar at the top of the elevation profile, like trimming a video. Grey parts are removed. The handles on the map move too, and you can drag those instead.</p>
+          <p>Drag the green and red handles on the bar at the top of the elevation profile, like trimming a video. Grey parts are removed. You can also click a spot on the track to move the nearer handle there, or drag the handles on the map.</p>
           <div class="opt-row readout" style="line-height:1.6;">
             <div><span style="color:#5FB383;">Start:</span> <span id="cropAOut"></span></div>
             <div><span style="color:#E07A7A;">End:</span> <span id="cropBOut"></span></div>
@@ -493,6 +499,10 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
       <div class="ge-map-wrap" id="mapWrap">
         <div id="ge-map"></div>
         <div class="map-hint" id="mapHint">Loading track</div>
+        <div class="crop-coach" id="cropCoach" aria-live="polite">
+          <div class="bubble">Drag the <span style="color:#1E6B40;">green</span> and <span style="color:#A02424;">red</span> handles on the bar below to trim the start or end of the track</div>
+          <svg width="28" height="22" viewBox="0 0 28 22" aria-hidden="true"><path d="M14 22 0 4V0h28v4z" fill="currentColor"/></svg>
+        </div>
         <div class="map-busy" id="mapBusy"><span class="spin"></span><span id="mapBusyText">Working</span></div>
         <div class="brush" id="brush"></div>
         <div class="info-card" id="infoCard">
@@ -518,8 +528,8 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
           <div class="seg" id="baseSeg">
             <button data-base="topo" class="on">Topo</button><button data-base="street">Street</button><button data-base="satellite">Satellite</button>
           </div>
-          <button class="map-btn on" id="btnPoints" title="Show or hide the track's points (P)"><span class="dot"></span>Points</button>
           <div class="layer-toggles">
+            <label title="Show or hide the track's points (P)"><input type="checkbox" id="lyrPoints" checked> Track points <kbd class="k">P</kbd></label>
             <label><input type="checkbox" id="lyrTrails"> Hiking trails</label>
             <label><input type="checkbox" id="lyrParking"> Parking and trailheads</label>
             <label><input type="checkbox" id="lyrOriginal" checked> Track as opened</label>
