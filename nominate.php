@@ -41,6 +41,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
     $location  = trim($_GET['location'] ?? '');
     $radius_mi = max(1, min(300, (float)($_GET['radius_mi'] ?? 25)));
     $min_pts   = max(1, min(10, (int)($_GET['min_pts'] ?? 1)));
+    $access    = $_GET['access'] ?? 'all';   // all | drive | hike
 
     // Direct lat/lng from dashboard map (bypasses geocoding)
     $direct_lat = isset($_GET['lat']) ? (float)$_GET['lat'] : null;
@@ -77,6 +78,18 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
 
     if (isset($summits['_no_cache']))   { echo json_encode(['error' => 'Summit cache not built. Contact admin.']); exit; }
     if (isset($summits['_no_latlon'])) { echo json_encode(['error' => 'Area search requires a cache rebuild, please contact the site admin.']); exit; }
+
+    // Drive-up = marked Drive-up on any dashboard. Short library tracks are not used as a
+    // guess: in the Alps they are often walks from a cable car station.
+    if (($access === 'drive' || $access === 'hike') && $summits) {
+        $refs = array_column($summits, 'ref');
+        $pl   = implode(',', array_fill(0, count($refs), '?'));
+        $st   = $db->prepare("SELECT DISTINCT sota_ref FROM summits WHERE difficulty = 'drive-up' AND sota_ref IN ($pl)");
+        $st->execute($refs);
+        $drive = array_flip($st->fetchAll(PDO::FETCH_COLUMN));
+        $want_drive = $access === 'drive';
+        $summits = array_values(array_filter($summits, fn($s) => isset($drive[$s['ref']]) === $want_drive));
+    }
 
     // Flag summits already in this group
     if ($summits && $current_group) {
@@ -1213,6 +1226,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
             </select>
           </div>
           <div>
+            <label class="form-label" for="area_access">Access</label>
+            <select class="form-input" id="area_access" style="width:auto;">
+              <option value="all">Hikes + drive-ups</option>
+              <option value="drive">Drive-ups only</option>
+              <option value="hike">Hikes only</option>
+            </select>
+          </div>
+          <div>
             <button type="button" class="btn btn-primary" id="area_search_btn" style="width:auto;" onclick="doAreaSearch()">Search</button>
           </div>
         </div>
@@ -1370,7 +1391,7 @@ function searchAtLatLng(lat, lng) {
     const btn = document.getElementById('area_search_btn');
     resultsDiv.innerHTML = '<div class="search-status">Searching…</div>';
     btn.disabled = true;
-    fetch('nominate.php?action=radius_search&lat=' + lat + '&lng=' + lng + '&radius_mi=' + radius_mi.toFixed(2) + '&min_pts=' + minPts)
+    fetch('nominate.php?action=radius_search&lat=' + lat + '&lng=' + lng + '&radius_mi=' + radius_mi.toFixed(2) + '&min_pts=' + minPts + '&access=' + document.getElementById('area_access').value)
         .then(function(r) { return r.json(); })
         .then(function(data) {
             btn.disabled = false;
@@ -2055,7 +2076,7 @@ function doAreaSearch() {
     resultsDiv.innerHTML = '<div class="search-status">Searching…</div>';
     btn.disabled = true;
 
-    fetch('nominate.php?action=radius_search&location=' + encodeURIComponent(location) + '&radius_mi=' + radius_mi.toFixed(2) + '&min_pts=' + minPts)
+    fetch('nominate.php?action=radius_search&location=' + encodeURIComponent(location) + '&radius_mi=' + radius_mi.toFixed(2) + '&min_pts=' + minPts + '&access=' + document.getElementById('area_access').value)
         .then(r => r.json())
         .then(data => {
             btn.disabled = false;
@@ -2082,7 +2103,7 @@ function renderAreaResults(data) {
 
     if (summits.length === 0) {
         const r = useMetric ? (data.radius * 1.60934).toFixed(0) : data.radius.toFixed(0);
-        resultsDiv.innerHTML = '<div class="search-status">No summits found within ' + r + ' ' + unitsLabel + ' of <strong>' + escHtml(data.label) + '</strong>. Try a larger radius or fewer point filters.</div>';
+        resultsDiv.innerHTML = '<div class="search-status">No summits found within ' + r + ' ' + unitsLabel + ' of <strong>' + escHtml(data.label) + '</strong>. ' + (document.getElementById('area_access').value === 'drive' ? 'Drive-ups only lists summits SOTAplanner users have marked Drive-up; try a larger radius or Hikes + drive-ups.' : 'Try a larger radius or fewer filters.') + '</div>';
         return;
     }
 
