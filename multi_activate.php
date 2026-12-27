@@ -488,9 +488,12 @@ $segments = array_values(array_filter($segments, fn($s) => $s['minutes'] > 0));
 // a row of ambiguous dots. Segments for a given stop are already contiguous.
 $stop_spans = [];
 $cursor = 0;
-foreach ($segments as $seg) {
+foreach ($segments as &$seg) {
     $seg_start = $cursor;
     $cursor += $seg['minutes'];
+    // Blocks are placed by the same percentages as the time ticks, so the two always line up
+    $seg['pct_start'] = $total_min > 0 ? round($seg_start / $total_min * 100, 2) : 0;
+    $seg['pct_w']     = $total_min > 0 ? round($seg['minutes'] / $total_min * 100, 2) : 0;
     if ($seg['stop'] === null) continue;
     $i = $seg['stop'];
     if (!isset($stop_spans[$i])) {
@@ -499,6 +502,7 @@ foreach ($segments as $seg) {
         $stop_spans[$i]['end'] = $cursor;
     }
 }
+unset($seg);
 foreach ($stop_spans as &$sp) {
     $sp['pct_start'] = $total_min > 0 ? round($sp['start'] / $total_min * 100, 2) : 0;
     $sp['pct_end']   = $total_min > 0 ? round($sp['end']   / $total_min * 100, 2) : 0;
@@ -1078,8 +1082,10 @@ a:hover { text-decoration: underline; }
 .tile.hl-active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-border); }
 
 /* Gantt */
-.time-bar { height: 44px; border-radius: var(--r-md); overflow: hidden; display: flex; gap: 2px; margin-bottom: 6px; }
-.time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0 6px; }
+.time-bar { position: relative; height: 44px; border-radius: var(--r-md); overflow: hidden; margin-bottom: 6px; }
+.time-bar-seg { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0 4px; border-left: 2px solid var(--surface); }
+.time-bar-seg:first-child { border-left: 0; }
+.time-bar-seg.seg-narrow .time-bar-label, .time-bar-seg.seg-narrow .time-bar-time { visibility: hidden; }
 .time-bar-label { color: rgba(255,255,255,0.95); font-size: 0.66rem; font-weight: 600; white-space: nowrap; line-height: 1.25; }
 .time-bar-time { color: rgba(255,255,255,0.8); font-size: 0.62rem; font-weight: 400; white-space: nowrap; line-height: 1.25; }
 
@@ -1098,6 +1104,19 @@ a:hover { text-decoration: underline; }
 .tick-row { position: relative; height: 34px; margin-top: 6px; }
 .tick { position: absolute; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; }
 .tick-mark { width: 1px; height: 6px; background: var(--ink-4); margin: 0 auto 3px; }
+/* First and last ticks hang inward so they stay inside the card */
+.tick.tick-first { transform: none; text-align: left; }
+.tick.tick-first .tick-mark { margin-left: 0; }
+.tick.tick-last { transform: translateX(-100%); text-align: right; }
+.tick.tick-last .tick-mark { margin-right: 0; }
+/* Ticks too close to share a row drop to a lower row (layoutTicks()); their mark
+   reaches up to the bar so it is clear which edge they belong to. Labels sit on
+   the card colour so a line passing behind them never runs through the text. */
+.tick-type, .tick-time { position: relative; z-index: 1; background: var(--surface); }
+.tick[data-lane] { padding-top: 9px; }
+.tick[data-lane] .tick-mark { position: absolute; left: 50%; top: var(--up); height: calc(6px - var(--up)); margin: 0; }
+.tick.tick-first[data-lane] .tick-mark { left: 0; }
+.tick.tick-last[data-lane] .tick-mark { left: auto; right: 0; }
 .tick-type { font-size: 0.62rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
 .tick-time { font-size: 0.7rem; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
@@ -1202,11 +1221,13 @@ a:hover { text-decoration: underline; }
   .timeline-controls .form-select { width: 100%; font-size: 16px; }
   .timeline-track { margin: 0; }
   .leg-row { display: none; }
-  .time-bar { height: 16px; gap: 1px; border-radius: var(--r-sm); }
+  .time-bar { height: 16px; border-radius: var(--r-sm); }
+  .time-bar-seg { border-left-width: 1px; padding: 0; }
   .time-bar-label, .time-bar-time { display: none; }
   .tick-row { height: auto; margin-top: 0.75rem; display: flex; flex-direction: column; }
   .tick { position: static; transform: none; text-align: left; white-space: normal; display: flex; align-items: baseline; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
   .tick:first-child { border-top: 0; }
+  .tick.tick-first, .tick.tick-last { transform: none; text-align: left; }
   .tick-mark, .tick-type { display: none; }
   .tick-time { order: -1; flex: 0 0 5.2rem; font-size: 0.85rem; }
   .tick-full { display: block; font-size: 0.85rem; color: var(--ink-2); }
@@ -1682,15 +1703,15 @@ a:hover { text-decoration: underline; }
           if ($seg['stop'] !== null) $data_attrs .= ' data-stop="' . (int)$seg['stop'] . '"';
           if ($seg['type'] === 'radio') $data_attrs .= ' data-radio="1"';
       ?>
-        <div class="time-bar-seg"<?= $data_attrs ?> style="flex:<?= max(1, $seg['minutes']) ?>; background:<?= $bg ?>;" title="<?= htmlspecialchars($seg['label']) ?>: <?= formatTime($seg['minutes']) ?>">
+        <div class="time-bar-seg"<?= $data_attrs ?> style="left:<?= $seg['pct_start'] ?>%; width:<?= $seg['pct_w'] ?>%; background:<?= $bg ?>;" title="<?= htmlspecialchars($seg['label']) ?>: <?= formatTime($seg['minutes']) ?>">
           <span class="time-bar-label"><?= htmlspecialchars($seg['label']) ?></span>
           <span class="time-bar-time"><?= formatTime($seg['minutes']) ?></span>
         </div>
       <?php endforeach; ?>
     </div>
     <div class="tick-row">
-      <?php foreach ($milestones as $m): ?>
-        <div class="tick" style="left:<?= $m['pct'] ?>%" title="<?= htmlspecialchars($m['full']) ?>">
+      <?php foreach ($milestones as $mi => $m): ?>
+        <div class="tick<?= $mi === 0 ? ' tick-first' : ($mi === count($milestones) - 1 ? ' tick-last' : '') ?>" style="left:<?= $m['pct'] ?>%" title="<?= htmlspecialchars($m['full']) ?>">
           <div class="tick-mark"></div>
           <div class="tick-type"><?= htmlspecialchars($m['short']) ?></div>
           <div class="tick-time" data-elapsed-min="<?= $m['min'] ?>"><?= htmlspecialchars(multi_clock_label($DEFAULT_START_MIN + $m['min'])) ?></div>
@@ -1938,7 +1959,44 @@ function updateStartTime() {
         const elapsed = parseInt(el.getAttribute('data-elapsed-min'), 10);
         el.textContent = formatClockFromMinutes(startMin + elapsed);
     });
+    layoutTicks();
 }
+
+// Time ticks that would overlap their neighbour move down to the first row where
+// they fit, so close times (a short drive, a quick hike) stay readable.
+function layoutTicks() {
+    // A block too narrow for its words shows only its colour (the name stays in its tooltip),
+    // and a summit name wider than its line shrinks to just its number
+    document.querySelectorAll('.time-bar-seg').forEach(seg => {
+        seg.classList.remove('seg-narrow');
+        if (seg.scrollWidth > seg.clientWidth + 1) seg.classList.add('seg-narrow');
+    });
+    document.querySelectorAll('.leg-span-label').forEach(lab => {
+        if (!lab.dataset.full) lab.dataset.full = lab.textContent;
+        lab.textContent = lab.dataset.full;
+        if (lab.offsetWidth > lab.parentElement.offsetWidth) { lab.textContent = lab.dataset.full.split(' ')[0]; lab.title = lab.dataset.full; }
+    });
+    const row = document.querySelector('.tick-row');
+    if (!row) return;
+    const ticks = Array.from(row.querySelectorAll('.tick'));
+    ticks.forEach(t => { t.style.top = ''; t.removeAttribute('data-lane'); t.style.removeProperty('--up'); });
+    row.style.height = '';
+    if (!ticks.length || getComputedStyle(ticks[0]).position !== 'absolute') return;  // phone list layout
+    const LANE = 36, GAP = 8, ends = [];
+    ticks.forEach(t => {
+        const r = t.getBoundingClientRect();
+        let lane = ends.findIndex(e => r.left >= e + GAP);
+        if (lane < 0) { lane = ends.length; ends.push(0); }
+        ends[lane] = r.right;
+        if (lane > 0) {
+            t.style.top = (lane * LANE) + 'px';
+            t.setAttribute('data-lane', lane);
+            t.style.setProperty('--up', (-lane * LANE) + 'px');
+        }
+    });
+    if (ends.length > 1) row.style.height = (ends.length * LANE + 9) + 'px';
+}
+window.addEventListener('resize', layoutTicks);
 
 // Builds the offline-PDF link with the same start time currently shown on
 // screen (localStorage, since the server never stores it, see above).
