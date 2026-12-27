@@ -41,6 +41,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
     $location  = trim($_GET['location'] ?? '');
     $radius_mi = max(1, min(300, (float)($_GET['radius_mi'] ?? 25)));
     $min_pts   = max(1, min(10, (int)($_GET['min_pts'] ?? 1)));
+    $drive_only = ($_GET['min_pts'] ?? '') === 'drive';
 
     // Direct lat/lng from dashboard map (bypasses geocoding)
     $direct_lat = isset($_GET['lat']) ? (float)$_GET['lat'] : null;
@@ -77,6 +78,17 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
 
     if (isset($summits['_no_cache']))   { echo json_encode(['error' => 'Summit cache not built. Contact admin.']); exit; }
     if (isset($summits['_no_latlon'])) { echo json_encode(['error' => 'Area search requires a cache rebuild, please contact the site admin.']); exit; }
+
+    // Drive-ups only: summits marked Drive-up on any dashboard. Short library tracks are not
+    // used as a guess: in the Alps they are often walks from a cable car station.
+    if ($drive_only && $summits) {
+        $refs = array_column($summits, 'ref');
+        $pl   = implode(',', array_fill(0, count($refs), '?'));
+        $st   = $db->prepare("SELECT DISTINCT sota_ref FROM summits WHERE difficulty = 'drive-up' AND sota_ref IN ($pl)");
+        $st->execute($refs);
+        $drive = array_flip($st->fetchAll(PDO::FETCH_COLUMN));
+        $summits = array_values(array_filter($summits, fn($s) => isset($drive[$s['ref']])));
+    }
 
     // Flag summits already in this group
     if ($summits && $current_group) {
@@ -1205,6 +1217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
             <label class="form-label" for="area_min_pts">Min. pts</label>
             <select class="form-input" id="area_min_pts" style="width:auto;">
               <option value="1">Any</option>
+              <option value="drive">Drive-ups only</option>
               <option value="2">2+</option>
               <option value="4">4+</option>
               <option value="6">6+</option>
@@ -1364,7 +1377,7 @@ function searchAtLatLng(lat, lng) {
     // the lat/lng endpoint, avoiding a redundant geocode round-trip.
     document.getElementById('area_location').value = lat.toFixed(4) + ', ' + lng.toFixed(4);
     const radiusInput = parseFloat(document.getElementById('area_radius').value) || 25;
-    const minPts = parseInt(document.getElementById('area_min_pts').value) || 1;
+    const minPts = encodeURIComponent(document.getElementById('area_min_pts').value);
     const radius_mi = useMetric ? radiusInput * 0.621371 : radiusInput;
     const resultsDiv = document.getElementById('area_results');
     const btn = document.getElementById('area_search_btn');
@@ -2045,7 +2058,7 @@ document.getElementById('area_location').addEventListener('input', function() {
 function doAreaSearch() {
     const location   = document.getElementById('area_location').value.trim();
     const radiusInput = parseFloat(document.getElementById('area_radius').value) || 25;
-    const minPts      = parseInt(document.getElementById('area_min_pts').value) || 1;
+    const minPts      = encodeURIComponent(document.getElementById('area_min_pts').value);
     const radius_mi   = useMetric ? radiusInput * 0.621371 : radiusInput;
 
     if (!location) { document.getElementById('area_location').focus(); return; }
@@ -2082,7 +2095,7 @@ function renderAreaResults(data) {
 
     if (summits.length === 0) {
         const r = useMetric ? (data.radius * 1.60934).toFixed(0) : data.radius.toFixed(0);
-        resultsDiv.innerHTML = '<div class="search-status">No summits found within ' + r + ' ' + unitsLabel + ' of <strong>' + escHtml(data.label) + '</strong>. Try a larger radius or fewer point filters.</div>';
+        resultsDiv.innerHTML = '<div class="search-status">No summits found within ' + r + ' ' + unitsLabel + ' of <strong>' + escHtml(data.label) + '</strong>. ' + (document.getElementById('area_min_pts').value === 'drive' ? 'Drive-ups only lists summits SOTAplanner users have marked Drive-up; try a larger radius or Any.' : 'Try a larger radius or fewer point filters.') + '</div>';
         return;
     }
 
