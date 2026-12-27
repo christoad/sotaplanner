@@ -1223,7 +1223,8 @@ if ($tl_show) {
 
     /* Time bar */
     .time-bar { height: 44px; border-radius: var(--r-md); overflow: hidden; display: flex; gap: 2px; margin-bottom: 6px; }
-    .time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0 6px; }
+    .time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0; }
+    .time-bar-seg > span.no-fit { display: none; }
     .time-bar-label { color: rgba(255,255,255,0.95); font-size: 0.7rem; font-weight: 600; white-space: nowrap; line-height: 1.25; }
     .time-bar-time  { color: rgba(255,255,255,0.8);  font-size: 0.65rem; font-weight: 400; white-space: nowrap; line-height: 1.25; }
 
@@ -1595,7 +1596,7 @@ if ($tl_show) {
       .page-header { flex-direction: column; gap: 0.75rem; }
       /* Timeline labels wrap instead of being cut off ("Hike Down") */
       .time-bar { height: auto; min-height: 44px; }
-      .time-bar-seg { padding: 4px 3px; text-align: center; }
+      .time-bar-seg { padding: 4px 0; text-align: center; }
       .time-bar-label { white-space: normal; }
       .form-input, .form-select, select, textarea { font-size: 16px; }
     }
@@ -1864,31 +1865,31 @@ if ($tl_show) {
       <div style="margin-bottom:1.25rem;">
         <div class="time-bar">
           <?php if ($tl_drive_pct > 0): ?>
-            <div class="time-bar-seg" style="flex:<?= $tl_drive_one ?>; background:#7A6858;">
+            <div class="time-bar-seg" style="flex:<?= $tl_drive_one ?>; background:#7A6858;" title="Travel: <?= formatTime($tl_drive_one) ?>">
               <span class="time-bar-label">Travel</span>
-              <span class="time-bar-time"><?= $tl_drive_one ?>m</span>
+              <span class="time-bar-time"><?= formatTime($tl_drive_one) ?></span>
             </div>
           <?php endif; ?>
           <?php if ($tl_hike_up_pct > 0): ?>
-            <div class="time-bar-seg" style="flex:<?= $tl_hike_up ?>; background:#6E8155;">
+            <div class="time-bar-seg" style="flex:<?= $tl_hike_up ?>; background:#6E8155;" title="Hike Up: <?= formatTime($tl_hike_up) ?>">
               <span class="time-bar-label">Hike Up</span>
               <span class="time-bar-time"><?= formatTime($tl_hike_up) ?></span>
             </div>
           <?php endif; ?>
-          <div class="time-bar-seg" style="flex:<?= $tl_activation ?>; background:#C07840;">
+          <div class="time-bar-seg" style="flex:<?= $tl_activation ?>; background:#C07840;" title="Radio: <?= formatTime($tl_activation) ?>">
             <span class="time-bar-label">Radio</span>
             <span class="time-bar-time"><?= formatTime($tl_activation) ?></span>
           </div>
           <?php if ($tl_hike_down_pct > 0): ?>
-            <div class="time-bar-seg" style="flex:<?= $tl_hike_down ?>; background:#6E8155;">
+            <div class="time-bar-seg" style="flex:<?= $tl_hike_down ?>; background:#6E8155;" title="Hike Down: <?= formatTime($tl_hike_down) ?>">
               <span class="time-bar-label">Hike Down</span>
               <span class="time-bar-time"><?= formatTime($tl_hike_down) ?></span>
             </div>
           <?php endif; ?>
           <?php if ($tl_drive_pct > 0): ?>
-            <div class="time-bar-seg" style="flex:<?= $tl_drive_one ?>; background:#7A6858;">
+            <div class="time-bar-seg" style="flex:<?= $tl_drive_one ?>; background:#7A6858;" title="Return: <?= formatTime($tl_drive_one) ?>">
               <span class="time-bar-label">Return</span>
-              <span class="time-bar-time"><?= $tl_drive_one ?>m</span>
+              <span class="time-bar-time"><?= formatTime($tl_drive_one) ?></span>
             </div>
           <?php endif; ?>
         </div>
@@ -4067,5 +4068,16 @@ document.querySelectorAll('.alert-local-time').forEach(function(el){
 })();
 </script>
 <?php endif; ?>
+<script>
+// Words too wide for their bar block are left out (the block's tooltip still has the name and time)
+function fitBarLabels() {
+  document.querySelectorAll('.time-bar-seg > span').forEach(function (t) {
+    t.classList.remove('no-fit');
+    if (t.offsetWidth + 6 > t.parentElement.clientWidth) t.classList.add('no-fit');
+  });
+}
+window.addEventListener('load', fitBarLabels);
+window.addEventListener('resize', fitBarLabels);
+</script>
 </body>
 </html>

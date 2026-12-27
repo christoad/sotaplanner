@@ -239,7 +239,8 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     .save-banner-sub p { margin: 0; }
     .save-banner .btn-primary { flex-shrink: 0; }
     .time-bar { height: 44px; border-radius: var(--r-md); overflow: hidden; display: flex; gap: 2px; margin-bottom: 6px; }
-    .time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0 6px; }
+    .time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0; }
+    .time-bar-seg > span.no-fit { display: none; }
     .time-bar-label { color: rgba(255,255,255,0.95); font-size: 0.7rem; font-weight: 600; white-space: nowrap; line-height: 1.25; }
     .time-bar-time { color: rgba(255,255,255,0.8); font-size: 0.65rem; white-space: nowrap; line-height: 1.25; }
     .time-bar-seg.ph { background: var(--bg-2); border: 1px dashed var(--border-2); }
@@ -317,7 +318,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
       .layout { grid-template-columns: minmax(0, 1fr); }
       .layout > * { min-width: 0; overflow-wrap: anywhere; }
       .time-bar { height: auto; min-height: 44px; }
-      .time-bar-seg { padding: 4px 3px; text-align: center; }
+      .time-bar-seg { padding: 4px 0; text-align: center; }
       .time-bar-label, .time-bar-time { white-space: normal; }
       .stat-grid { grid-template-columns: 1fr 1fr; }
       .stat-grid .stat-cell:last-child { grid-column: 1 / -1; }
@@ -470,15 +471,15 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             <span class="time-bar-label">Travel</span>
             <span class="time-bar-time">Save for drive times</span>
           </div>
-          <div class="time-bar-seg" style="flex:<?= max(1, $hike_up_min) ?>; background:#6E8155;">
+          <div class="time-bar-seg" style="flex:<?= max(1, $hike_up_min) ?>; background:#6E8155;" title="Hike Up: <?= formatTime($hike_up_min) ?>">
             <span class="time-bar-label">Hike Up</span>
             <span class="time-bar-time"><?= formatTime($hike_up_min) ?></span>
           </div>
-          <div class="time-bar-seg" id="barRadio" style="flex:<?= $act_min ?>; background:#C07840;">
+          <div class="time-bar-seg" id="barRadio" style="flex:<?= $act_min ?>; background:#C07840;" title="Radio: <?= formatTime($act_min) ?>">
             <span class="time-bar-label">Radio</span>
             <span class="time-bar-time" id="barRadioTime"><?= formatTime($act_min) ?></span>
           </div>
-          <div class="time-bar-seg" style="flex:<?= max(1, $hike_down_min) ?>; background:#6E8155;">
+          <div class="time-bar-seg" style="flex:<?= max(1, $hike_down_min) ?>; background:#6E8155;" title="Hike Down: <?= formatTime($hike_down_min) ?>">
             <span class="time-bar-label">Hike Down</span>
             <span class="time-bar-time"><?= formatTime($hike_down_min) ?></span>
           </div>
@@ -657,6 +658,8 @@ function applyActTime(minutes) {
     document.getElementById('barTotal').textContent = fmtMin(HIKE_MIN + minutes);
     var ph = Math.max(1, Math.round((HIKE_MIN + minutes) * 0.22));
     document.querySelectorAll('.js-travel-ph').forEach(function (e) { e.style.flex = ph; });
+    radio.title = 'Radio: ' + fmtMin(minutes);
+    fitBarLabels();
   }
 }
 function startActTimeEdit() {
@@ -999,6 +1002,17 @@ fetch(feed('activations')).then(r => r.json()).then(function (j) {
     document.getElementById('cnCount').textContent = n ? n + ' article' + (n === 1 ? '' : 's') : '';
   }).catch(function () { body.innerHTML = '<p style="color:var(--ink-3); font-size:0.875rem;">Could not load articles right now. Try again later.</p>'; });
 })();
+</script>
+<script>
+// Words too wide for their bar block are left out (the block's tooltip still has the name and time)
+function fitBarLabels() {
+  document.querySelectorAll('.time-bar-seg > span').forEach(function (t) {
+    t.classList.remove('no-fit');
+    if (t.offsetWidth + 6 > t.parentElement.clientWidth) t.classList.add('no-fit');
+  });
+}
+window.addEventListener('load', fitBarLabels);
+window.addEventListener('resize', fitBarLabels);
 </script>
 </body>
 </html>
