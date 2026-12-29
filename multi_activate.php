@@ -1073,10 +1073,10 @@ a:hover { text-decoration: underline; }
 .lmap-num { transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
 .lmap-num.marker-az { background: #CC2200; }   /* same red as the activation zone */
 /* Hovered path: dashes flow in the direction of travel */
-.leg-flow { stroke-dasharray: 9 5; animation: leg-flow 0.7s linear infinite; }
-.leg-flow.dotted { stroke-dasharray: 1 8; animation-name: leg-flow-dot; }
-@keyframes leg-flow { to { stroke-dashoffset: -14; } }
-@keyframes leg-flow-dot { to { stroke-dashoffset: -9; } }
+.leg-flow { stroke-dasharray: 8 12; animation: leg-flow 0.9s linear infinite; }
+.leg-flow.dotted { stroke-dasharray: 1 13; animation-name: leg-flow-dot; }
+@keyframes leg-flow { to { stroke-dashoffset: -20; } }
+@keyframes leg-flow-dot { to { stroke-dashoffset: -14; } }
 @media (prefers-reduced-motion: reduce) { .leg-flow { animation: none; } }
 .time-bar-seg { transition: opacity 0.12s, box-shadow 0.12s; }
 .time-bar-seg.hl-dim { opacity: 0.35; }
