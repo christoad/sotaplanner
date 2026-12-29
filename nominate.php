@@ -79,13 +79,14 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
     if (isset($summits['_no_cache']))   { echo json_encode(['error' => 'Summit cache not built. Contact admin.']); exit; }
     if (isset($summits['_no_latlon'])) { echo json_encode(['error' => 'Area search requires a cache rebuild, please contact the site admin.']); exit; }
 
-    // Drive-up = marked Drive-up on any dashboard. Short library tracks are not used as a
-    // guess: in the Alps they are often walks from a cable car station.
+    // Drive-up = on the drive-up list or marked Drive-up on any dashboard. Short library tracks
+    // are not used as a guess: in the Alps they are often walks from a cable car station.
     if (($access === 'drive' || $access === 'hike') && $summits) {
         $refs = array_column($summits, 'ref');
         $pl   = implode(',', array_fill(0, count($refs), '?'));
-        $st   = $db->prepare("SELECT DISTINCT sota_ref FROM summits WHERE difficulty = 'drive-up' AND sota_ref IN ($pl)");
-        $st->execute($refs);
+        $st   = $db->prepare("SELECT sota_ref FROM summits WHERE difficulty = 'drive-up' AND sota_ref IN ($pl)
+                              UNION SELECT sota_ref FROM drive_up_summits WHERE sota_ref IN ($pl)");
+        $st->execute(array_merge($refs, $refs));
         $drive = array_flip($st->fetchAll(PDO::FETCH_COLUMN));
         $want_drive = $access === 'drive';
         $summits = array_values(array_filter($summits, fn($s) => isset($drive[$s['ref']]) === $want_drive));
@@ -206,6 +207,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'nominate_one') {
         $summit_id = (int)$db->lastInsertId();
         _set_activation_count($db, $summit_id, $sd);
         _link_global_gpx($db, $summit_id, $current_group['id'], $sota_ref);
+        _mark_known_drive_up($db, $summit_id);
         _maybe_set_researched($db, $summit_id);
     }
 
@@ -469,6 +471,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                 $summit_id = $db->lastInsertId();
                 _set_activation_count($db, (int)$summit_id, $summit_data);
                 _link_global_gpx($db, $summit_id, $current_group['id'], $sota_ref);
+                _mark_known_drive_up($db, $summit_id);
                 _maybe_set_researched($db, $summit_id);
                 $new_ids[] = $summit_id;
                 $succeeded++;
@@ -610,6 +613,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                         _link_global_gpx($db, $summit_id, $current_group['id'], $sota_ref);
                     }
 
+                    _mark_known_drive_up($db, $summit_id);
+
                     _maybe_set_researched($db, $summit_id);
                     header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&shared_data=1");
                     exit;
@@ -680,6 +685,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                     }
 
                     _link_global_gpx($db, $summit_id, $current_group['id'], $sota_ref);
+                    _mark_known_drive_up($db, $summit_id);
                     _maybe_set_researched($db, $summit_id);
 
                     $gpx_chk = $db->prepare("SELECT id FROM gpx_tracks WHERE summit_id = ? LIMIT 1");
@@ -2103,7 +2109,7 @@ function renderAreaResults(data) {
 
     if (summits.length === 0) {
         const r = useMetric ? (data.radius * 1.60934).toFixed(0) : data.radius.toFixed(0);
-        resultsDiv.innerHTML = '<div class="search-status">No summits found within ' + r + ' ' + unitsLabel + ' of <strong>' + escHtml(data.label) + '</strong>. ' + (document.getElementById('area_access').value === 'drive' ? 'Drive-ups only lists summits SOTAplanner users have marked Drive-up; try a larger radius or Hikes + drive-ups.' : 'Try a larger radius or fewer filters.') + '</div>';
+        resultsDiv.innerHTML = '<div class="search-status">No summits found within ' + r + ' ' + unitsLabel + ' of <strong>' + escHtml(data.label) + '</strong>. ' + (document.getElementById('area_access').value === 'drive' ? 'Drive-ups only lists summits SOTAplanner knows you can drive to; try a larger radius or Hikes + drive-ups.' : 'Try a larger radius or fewer filters.') + '</div>';
         return;
     }
 

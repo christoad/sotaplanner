@@ -165,6 +165,7 @@ function importSharedSummitIntoGroup(PDO $db, string $ref, int $target_group_id)
         _import_copy_gpx($db, (int)$pub['id'], $source_group, $new_id, $target_group_id);
     }
     _link_global_gpx($db, $new_id, $target_group_id, $pub['sota_ref']);
+    _mark_known_drive_up($db, $new_id);
     _maybe_set_researched($db, $new_id);
 
     return $new_id;
