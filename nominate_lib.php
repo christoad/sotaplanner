@@ -63,6 +63,13 @@ function _link_global_gpx(PDO $db, int $summit_id, int $group_id, string $sota_r
     }
 }
 
+// Summits on the drive-up list (drive_up_summits) start as Drive-up when nothing else set a difficulty.
+function _mark_known_drive_up(PDO $db, int $summit_id): void {
+    $db->prepare("UPDATE summits s JOIN drive_up_summits d ON d.sota_ref = s.sota_ref
+                  SET s.difficulty = 'drive-up' WHERE s.id = ? AND (s.difficulty IS NULL OR s.difficulty = '')")
+       ->execute([$summit_id]);
+}
+
 // Set summit status to 'researched' if it has both a GPX track and a valid trailhead.
 function _maybe_set_researched(PDO $db, int $summit_id): void {
     $chk = $db->prepare("
