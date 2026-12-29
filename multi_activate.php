@@ -1070,7 +1070,14 @@ a:hover { text-decoration: underline; }
 
 /* Cross-highlight (map leg ⇄ gantt segment ⇄ tile) hover states */
 .marker-hl { transform: scale(1.35) !important; box-shadow: 0 0 0 3px #fff, 0 2px 10px rgba(0,0,0,0.5) !important; z-index: 1000 !important; }
-.lmap-num { transition: transform 0.12s, box-shadow 0.12s; }
+.lmap-num { transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
+.lmap-num.marker-az { background: #CC2200; }   /* same red as the activation zone */
+/* Hovered path: dashes flow in the direction of travel */
+.leg-flow { stroke-dasharray: 9 5; animation: leg-flow 0.7s linear infinite; }
+.leg-flow.dotted { stroke-dasharray: 1 8; animation-name: leg-flow-dot; }
+@keyframes leg-flow { to { stroke-dashoffset: -14; } }
+@keyframes leg-flow-dot { to { stroke-dashoffset: -9; } }
+@media (prefers-reduced-motion: reduce) { .leg-flow { animation: none; } }
 .time-bar-seg { transition: opacity 0.12s, box-shadow 0.12s; }
 .time-bar-seg.hl-dim { opacity: 0.35; }
 .time-bar-seg.hl-active { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.9), 0 0 0 2px rgba(0,0,0,0.2); }
@@ -1833,7 +1840,9 @@ let activeBase = 'street';
 
 // Cross-highlight state, populated as the map builds its layers
 let legLayers = {};      // legKey -> { layer: L.Polyline, color }
-let stopMarkerEls = {};  // 0-based stop index -> the marker's DOM element
+let stopMarkers = {};    // 0-based stop index -> the summit's L.Marker
+// The icon only exists once the map has a view, so look it up when needed
+function stopMarkerEl(m) { const e = m && m.getElement(); return e ? e.querySelector('div') : null; }
 let azLayers = {};       // 0-based stop index -> L.Polygon (activation zone)
 let stopTrails = {};     // 0-based stop index -> L.Polyline (GPX trail), if any
 let hoverActive = false;
@@ -1855,15 +1864,23 @@ function applyHighlight(legKeys, stopIndexes, azStop) {
         // Hovering a stop lights up all of that stop's hike legs; hovering one hike leg lights up just that leg
         const match = legKeys.includes(k) || (az === null && !hikeKeyMode && l.kind === 'hike' && l.stop != null && stopIndexes.includes(l.stop));
         if (match) {
-            l.layer.setStyle({ weight: 7, opacity: 1 });
+            l.layer.setStyle({ weight: 5, opacity: 1 });
             l.layer.bringToFront();
         } else {
-            l.layer.setStyle({ weight: 4, opacity: 0.2 });
+            l.layer.setStyle({ weight: 3, opacity: 0.2 });
         }
+        legFlow(l, match);
+        (l.arrows || []).forEach(a => a.setOpacity(match ? 1 : 0.15));
     });
-    Object.entries(stopMarkerEls).forEach(([idx, el]) => {
-        if (el) el.classList.toggle('marker-hl', stopIndexes.includes(parseInt(idx, 10)));
+    // A summit visited twice has one marker for both stops: it lights up if either stop matches
+    const markerHl = new Map();
+    Object.entries(stopMarkers).forEach(([idx, m]) => {
+        const el = stopMarkerEl(m), i = parseInt(idx, 10);
+        if (!el) return;
+        const cur = markerHl.get(el) || [false, false];
+        markerHl.set(el, [cur[0] || stopIndexes.includes(i), cur[1] || (az !== null && i === az)]);
     });
+    markerHl.forEach((v, el) => { el.classList.toggle('marker-hl', v[0]); el.classList.toggle('marker-az', v[1]); });
     Object.entries(stopTrails).forEach(([idx, layer]) => {
         if (az === null && stopIndexes.includes(parseInt(idx, 10))) {
             layer.setStyle({ weight: 6, opacity: 1 });
@@ -1903,8 +1920,12 @@ function applyHighlight(legKeys, stopIndexes, azStop) {
 function clearHighlight() {
     if (!hoverActive) return;
     hoverActive = false;
-    Object.values(legLayers).forEach(l => l.layer.setStyle({ color: l.color, weight: 4, opacity: 0.85 }));
-    Object.values(stopMarkerEls).forEach(el => { if (el) el.classList.remove('marker-hl'); });
+    Object.values(legLayers).forEach(l => {
+        l.layer.setStyle({ color: l.color, weight: 3, opacity: 0.85 });
+        legFlow(l, false);
+        (l.arrows || []).forEach(a => a.setOpacity(1));
+    });
+    Object.values(stopMarkers).forEach(m => { const el = stopMarkerEl(m); if (el) el.classList.remove('marker-hl', 'marker-az'); });
     Object.values(stopTrails).forEach(l => l.setStyle({ weight: 3, opacity: 0.85 }));
     Object.values(azLayers).forEach(l => l.setStyle({ weight: 2, opacity: 1, fillOpacity: 0.15, dashArray: '5,4' }));
     document.querySelectorAll('.hl-active, .hl-dim').forEach(el => el.classList.remove('hl-active', 'hl-dim'));
@@ -2186,12 +2207,12 @@ async function loadLegRoutes(map) {
         const driven = leg.geom;
         const coords = driven && driven.length > 1 ? driven : [leg.from, leg.to];
         const poly = L.polyline(coords, {
-            color: leg.color, weight: 4, opacity: 0.85,
+            color: leg.color, weight: 3, opacity: 0.85,
             dashArray: driven ? null : '6 6'
         }).addTo(map).bindTooltip(leg.label);
         poly.on('mouseover', () => highlightLeg(leg.key));
         poly.on('mouseout', clearHighlight);
-        legLayers[leg.key] = { layer: poly, color: leg.color, base: thinPath(coords, 600), kind: 'drive', stop: null };
+        legLayers[leg.key] = { layer: poly, line: poly, flow: [[poly, false]], color: leg.color, base: thinPath(coords, 600), kind: 'drive', stop: null };
     });
 }
 
@@ -2271,9 +2292,10 @@ function drawHikes(map, bounds) {
         if (!raw) return;
         const base = thinPath(raw, 500);
         const dotted = !!h.dotted;
-        const mainPoly = L.polyline(base, { color: h.color, weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round', dashArray: dotted ? '1 8' : null })
+        const mainPoly = L.polyline(base, { color: h.color, weight: 3, opacity: 0.9, lineCap: 'round', lineJoin: 'round', dashArray: dotted ? '1 8' : null })
             .addTo(map).bindTooltip(h.label + (h.note ? ' (' + h.note + ')' : ''));
         let poly = mainPoly;
+        const flow = [[mainPoly, dotted]];
         // Stretches that follow a recorded GPX track are drawn solid over the dotted estimate
         if (raw.proven && base.length === raw.length && raw.proven.length === raw.length) {
             const fl = raw.proven, runs = [];
@@ -2284,10 +2306,11 @@ function drawHikes(map, bounds) {
             }
             if (runs.length) {
                 const cut = ll => runs.map(r => ll.slice(r[0], r[1] + 1));
-                const solid = L.polyline(cut(base), { color: h.color, weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round' })
+                const solid = L.polyline(cut(base), { color: h.color, weight: 3, opacity: 0.9, lineCap: 'round', lineJoin: 'round' })
                     .addTo(map).bindTooltip(h.label + ' (recorded GPX track)');
                 solid.on('mouseover', () => highlightLeg(h.key));
                 solid.on('mouseout', clearHighlight);
+                flow.push([solid, false]);
                 poly = {
                     setStyle: s => { mainPoly.setStyle(s); solid.setStyle(s); },
                     setLatLngs: ll => { mainPoly.setLatLngs(ll); solid.setLatLngs(cut(ll)); },
@@ -2297,14 +2320,14 @@ function drawHikes(map, bounds) {
         }
         mainPoly.on('mouseover', () => highlightLeg(h.key));
         mainPoly.on('mouseout', clearHighlight);
-        legLayers[h.key] = { layer: poly, color: h.color, base: base, kind: 'hike', stop: h.stop };
+        legLayers[h.key] = { layer: poly, line: mainPoly, flow: flow, color: h.color, base: base, kind: 'hike', stop: h.stop };
         base.forEach(function(p) { bounds.push(p); });
     });
 }
 
 // Which paths run along the same ground? Wherever two or more run together (even for only part of
 // their length, and even in opposite directions), each gets its own lane, lines touching side by side.
-const LANE_PX = 4.5, LANE_NEAR_M = 30, LANE_CELL_M = 40;
+const LANE_PX = 3.5, LANE_NEAR_M = 30, LANE_CELL_M = 40;
 function toMeters(p) { return [p[1] * Math.cos(p[0] * Math.PI / 180) * 111320, p[0] * 110540]; }
 function nearestDense(grid, x, y) {
     const cx = Math.floor(x / LANE_CELL_M), cy = Math.floor(y / LANE_CELL_M);
@@ -2342,6 +2365,44 @@ function applyOffsets() {
         if (l.lanes && l.base) l.layer.setLatLngs(offsetLatLngs(l.base, l.lanes, l.sign));
     });
 }
+// Small arrowheads along every path show which way it is walked or driven. Spaced on screen, so redone after each zoom.
+const ARROW_SPACING_PX = 110;
+function placeArrows(l) {
+    (l.arrows || []).forEach(a => a.remove());
+    l.arrows = [];
+    const pts = l.line.getLatLngs().map(ll => mapInstance.latLngToLayerPoint(ll));
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += pts[i].distanceTo(pts[i - 1]);
+    if (total < 30) return;
+    let want = Math.min(ARROW_SPACING_PX / 2, total / 2), run = 0;
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], seg = a.distanceTo(b);
+        while (seg && run + seg >= want) {
+            const t = (want - run) / seg;
+            const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+            const icon = L.divIcon({ className: '', iconSize: [12, 12], iconAnchor: [6, 6],
+                html: '<svg width="12" height="12" viewBox="0 0 12 12" style="display:block; transform:rotate(' + ang.toFixed(0) + 'deg)">'
+                    + '<path d="M3.5 2.5 L8.5 6 L3.5 9.5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+                    + '<path d="M3.5 2.5 L8.5 6 L3.5 9.5" fill="none" stroke="' + l.color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' });
+            const ll = mapInstance.layerPointToLatLng(L.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+            l.arrows.push(L.marker(ll, { icon: icon, interactive: false, keyboard: false, pane: 'legArrows' }).addTo(mapInstance));
+            want += ARROW_SPACING_PX;
+        }
+        run += seg;
+    }
+}
+function placeAllArrows() {
+    Object.values(legLayers).forEach(function(l) { if (l.line) placeArrows(l); });
+}
+function legFlow(l, on) {
+    (l.flow || []).forEach(function(f) {
+        const el = f[0].getElement && f[0].getElement();
+        if (!el) return;
+        el.classList.toggle('leg-flow', on);
+        el.classList.toggle('dotted', on && f[1]);
+    });
+}
+
 function arrangeOffsets() {
     const keys = Array.from(document.querySelectorAll('.time-bar-seg[data-leg-key]')).map(el => el.getAttribute('data-leg-key'))
         .filter(k => legLayers[k] && legLayers[k].base && legLayers[k].base.length > 1);
@@ -2402,6 +2463,10 @@ async function initMap() {
     if (!el) return;
     const map = L.map('multi-map', { zoomControl: true });
     mapInstance = map;
+    // Direction arrows sit above the lines but below the summit markers, and never catch the mouse
+    map.createPane('legArrows');
+    map.getPane('legArrows').style.zIndex = 450;
+    map.getPane('legArrows').style.pointerEvents = 'none';
     baseLayers = {
         street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19 }),
         topo:   L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',   { attribution: '© <a href="https://opentopomap.org">OpenTopoMap</a>',      maxZoom: 17 }),
@@ -2442,9 +2507,7 @@ async function initMap() {
         const tooltip = (multi ? 'Visited as #' + orders.join(' and #') : '#' + first.order) + ' ' + first.name + ' (' + first.ref + ')';
         const markerPos = [first.summit_lat, first.summit_lng];
         const marker = L.marker(markerPos, { icon: icon }).addTo(map).bindTooltip(tooltip);
-        const el = marker.getElement();
-        const iconEl = el ? el.querySelector('div') : null;
-        orders.forEach(o => { stopMarkerEls[o - 1] = iconEl; });
+        orders.forEach(o => { stopMarkers[o - 1] = marker; });
         marker.on('mouseover', () => highlightStop(orders[0] - 1));
         marker.on('mouseout', clearHighlight);
     });
@@ -2519,6 +2582,8 @@ async function initMap() {
     // dashed straight line per leg if Google has no road line for that leg.
     await loadLegRoutes(map);
     try { arrangeOffsets(); } catch (e) { /* the lines just stay where they are */ }
+    placeAllArrows();
+    map.on('zoomend', placeAllArrows);
 
     const overlay = document.getElementById('map-loading-overlay');
     if (overlay) {
