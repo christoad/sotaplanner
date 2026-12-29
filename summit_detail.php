@@ -2147,7 +2147,8 @@ if ($tl_show) {
         $gx_has    = (bool)$gx_tracks;
         // Auto-Discover (Chris, 2026-12-20): a summit with no track and no hike data of its own can search for routes right here.
         // The result is published for the summit, so the Possible routes panel above the map shows the top 3 (dr_render_panel()).
-        $gx_auto   = !$gx_has && empty($summit['hike_distance_mi']) && !empty($summit['sota_ref']) && dr_panel_on();
+        // Not for a Drive Up summit (Chris, 2026-12-28): it needs no hike; Auto-Discover stays offered further down the Add panel.
+        $gx_auto   = !$gx_has && !$is_drive_up && empty($summit['hike_distance_mi']) && !empty($summit['sota_ref']) && dr_panel_on();
         $gx_auto_st = $gx_auto ? dr_published_status($db, $summit['sota_ref']) : null;
         $gx_beta_tag = dr_public() ? 'NEW' : (dr_beta() ? 'BETA' : 'DISCOVERY');
         // The track in use is a found route nobody has checked yet (the dashboard shows Verify): say so, with "Route checked"

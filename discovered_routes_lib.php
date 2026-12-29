@@ -306,7 +306,7 @@ function dr_render_panel(PDO $db, array $summit, $gpx_data, $current_group, $uni
     // Only for summits with no track and no hike data: once a route is in use (a found one included) the tiles go away and
     // more routes are under + Add in the track box (Chris, 2026-12-20). Admin Mode's Discovery mode still shows them next to
     // the summit's own track for comparison, but only while the beta switch is off, so with it on Admin Mode sees what testers see.
-    $hasOwnData = $gpx_data || !empty($summit['hike_distance_mi']);
+    $hasOwnData = $gpx_data || !empty($summit['hike_distance_mi']) || ($summit['difficulty'] ?? '') === 'drive-up';   // Drive Up: no hike to find
     if ($hasOwnData && !(dr_mode_on() && !dr_beta())) return;
 
     $v = fn($f) => @filemtime(__DIR__ . '/' . $f);
@@ -535,7 +535,7 @@ function dr_verify_ids(PDO $db, array $summits, $group_id) {
     foreach ($summits as $s) {
         if (empty($s['sota_ref'])) continue;
         if (!empty($s['gpx_file_path'])) { $withTrack[strtoupper($s['sota_ref'])][(int)$s['id']] = basename($s['gpx_file_path']); continue; }
-        if ((float)($s['hike_distance_mi'] ?? 0) > 0) continue;
+        if ((float)($s['hike_distance_mi'] ?? 0) > 0 || ($s['difficulty'] ?? '') === 'drive-up') continue;   // Drive Up: no Pick route
         $byRef[strtoupper($s['sota_ref'])][] = (int)$s['id'];
     }
     $ids = [];
