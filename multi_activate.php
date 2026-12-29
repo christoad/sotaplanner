@@ -1077,6 +1077,7 @@ a:hover { text-decoration: underline; }
 .leg-flow.dotted { stroke-dasharray: 1 13; animation-name: leg-flow-dot; }
 @keyframes leg-flow { to { stroke-dashoffset: -20; } }
 @keyframes leg-flow-dot { to { stroke-dashoffset: -14; } }
+.leg-flow-hide { stroke-opacity: 0; }   /* recorded-track copy drawn over the path: its own dashes would fall out of step */
 @media (prefers-reduced-motion: reduce) { .leg-flow { animation: none; } }
 .time-bar-seg { transition: opacity 0.12s, box-shadow 0.12s; }
 .time-bar-seg.hl-dim { opacity: 0.35; }
@@ -2394,12 +2395,13 @@ function placeArrows(l) {
 function placeAllArrows() {
     Object.values(legLayers).forEach(function(l) { if (l.line) placeArrows(l); });
 }
+// Only the full path moves (as even dashes, whatever its resting style); any copy drawn over parts of it is hidden meanwhile
 function legFlow(l, on) {
-    (l.flow || []).forEach(function(f) {
+    (l.flow || []).forEach(function(f, i) {
         const el = f[0].getElement && f[0].getElement();
         if (!el) return;
-        el.classList.toggle('leg-flow', on);
-        el.classList.toggle('dotted', on && f[1]);
+        el.classList.toggle(i === 0 ? 'leg-flow' : 'leg-flow-hide', on);
+        el.classList.toggle('dotted', on && f[1] && l.flow.length === 1);
     });
 }
 
