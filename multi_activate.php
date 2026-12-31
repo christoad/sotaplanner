@@ -777,6 +777,8 @@ a:hover { text-decoration: underline; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 1.5rem; box-shadow: var(--shadow-sm); margin-bottom: 1.5rem; }
 .card-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 1rem; }
+.act-all { display: flex; align-items: center; gap: 0.5rem; font-size: 0.78rem; font-weight: 500; color: var(--ink-3); }
+.act-all .form-select { width: auto; height: 30px; padding-top: 0; padding-bottom: 0; font-size: 0.82rem; }
 
 /* Stat tiles, matches the 4-cell grid on the summit detail page */
 .stat-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; margin-bottom: 1.5rem; }
@@ -1400,7 +1402,23 @@ a:hover { text-decoration: underline; }
 
   <!-- Tiles: reorder (drag or arrows) / remove -->
   <div class="card">
-    <div class="card-title">Route Order<?php if (!$public_view): ?> <span id="reorder-hint" style="font-weight:400; color:var(--ink-3); font-size:0.78rem;">(drag tiles to reorder)</span><?php endif; ?></div>
+    <div class="card-title" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem 1rem;">
+      <span>Route Order<?php if (!$public_view): ?> <span id="reorder-hint" style="font-weight:400; color:var(--ink-3); font-size:0.78rem;">(drag tiles to reorder)</span><?php endif; ?></span>
+      <?php if (!$public_view && $stops):
+          // One time for every summit; picking it replaces times changed on a tile. "Varies" while tiles differ, so any choice applies.
+          $act_opts = array_unique(array_merge([10, 15, 20, 30, 45, 60, 90, 120, 180, 240], [$activation_time_min]));
+          sort($act_opts);
+          $act_mixed = (bool)array_filter($stops, fn($s) => (int)$s['act_min'] !== (int)$activation_time_min); ?>
+        <label class="act-all">On the air at each summit
+          <select class="form-select" onchange="setActAll(this)" title="Sets the time on the air at every summit, replacing times changed on a tile">
+            <?php if ($act_mixed): ?><option value="" selected disabled>Varies</option><?php endif; ?>
+            <?php foreach ($act_opts as $opt): ?>
+              <option value="<?= $opt ?>"<?= !$act_mixed && $opt == $activation_time_min ? ' selected' : '' ?>><?= $opt ?> min</option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+      <?php endif; ?>
+    </div>
     <?php foreach ($alt_suggestions as $si => $sg): ?>
     <div class="alt-suggest">
       <div class="alt-suggest-text"><?php if (($sg['mode'] ?? '') === 'return'): ?>
@@ -3007,6 +3025,19 @@ function setExit(i, which) {
     const s = MAP_STOPS[i];
     if (!s) return;
     legPost({ action: 'exit', summit_id: s.id, exit: which });
+}
+// Route pulldown: every summit gets this time (tile times are cleared); the reload carries it so the page saves it as the route's time
+function setActAll(sel) {
+    sel.disabled = true;
+    fetch('multi_leg_save.php', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'act_all', multi_id: MULTI_ID, minutes: sel.value }) })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.ok) { sel.disabled = false; alert(d.error || 'Could not save that change.'); return; }
+            const url = new URL(window.location);
+            url.searchParams.set('activation_time', d.minutes);
+            window.location = url.toString();
+        })
+        .catch(() => { sel.disabled = false; alert('Could not save that change. Check your connection and try again.'); });
 }
 function setActTime(i, minutes) {
     const s = MAP_STOPS[i];
