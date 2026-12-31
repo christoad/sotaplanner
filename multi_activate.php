@@ -1518,7 +1518,8 @@ a:hover { text-decoration: underline; }
           <div class="tile-order"<?= $public_view ? '' : ' title="Drag to reorder" style="cursor:grab"' ?>><?= $i + 1 ?></div>
           <div style="display:flex; align-items:center; gap:6px;">
             <?php if (!$public_view && !$stop['is_drive_up'] && !$stop['has_trailhead']): ?>
-              <a href="trail_research.php?id=<?= $stop['id'] ?>&group=<?= $current_group['id'] ?>" class="tile-warn" title="No starting point saved for <?= htmlspecialchars(addslashes($stop['name'])) ?>. Directions fall back to the summit's peak location. Add a starting point in Trail Research.">!</a>
+              <?php // Opens the summit page, which finds routes (or shows the ones found) when the summit has no track yet ?>
+              <a href="<?= htmlspecialchars(summitUrl($stop['ref'], (int)$current_group['id'], 'discover=1#dr-panel')) ?>" class="tile-warn" target="_blank" rel="noopener" draggable="false" title="No starting point saved for <?= htmlspecialchars($stop['name']) ?>. Directions fall back to the summit's peak location. Open the summit page to find routes and set a starting point.">!</a>
             <?php endif; ?>
             <?php // Members open their own summit page; read-only viewers get the public page (summit_route.php decides).
               $open_href = summitUrl($stop['ref'], $public_view ? null : (int)$current_group['id']); ?>
@@ -1871,7 +1872,8 @@ function applyHighlight(legKeys, stopIndexes, azStop) {
             l.layer.setStyle({ weight: 3, opacity: 0.2 });
         }
         legFlow(l, match);
-        (l.arrows || []).forEach(a => a.setOpacity(match ? 1 : 0.15));
+        l.arrowOpacity = match ? 1 : 0.15;
+        (l.arrows || []).forEach(a => a.setOpacity(l.arrowOpacity));
     });
     // A summit visited twice has one marker for both stops: it lights up if either stop matches
     const markerHl = new Map();
@@ -1924,6 +1926,7 @@ function clearHighlight() {
     Object.values(legLayers).forEach(l => {
         l.layer.setStyle({ color: l.color, weight: 3, opacity: 0.85 });
         legFlow(l, false);
+        l.arrowOpacity = 1;
         (l.arrows || []).forEach(a => a.setOpacity(1));
     });
     Object.values(stopMarkers).forEach(m => { const el = stopMarkerEl(m); if (el) el.classList.remove('marker-hl', 'marker-az'); });
@@ -2366,7 +2369,8 @@ function applyOffsets() {
         if (l.lanes && l.base) l.layer.setLatLngs(offsetLatLngs(l.base, l.lanes, l.sign));
     });
 }
-// Small arrowheads along every path show which way it is walked or driven. Spaced on screen, so redone after each zoom.
+// Small arrowheads along every path show which way it is walked or driven. Spaced on screen and only drawn in view
+// (zoomed in, a long drive would need thousands), so redone after each pan or zoom.
 const ARROW_SPACING_PX = 110;
 function placeArrows(l) {
     (l.arrows || []).forEach(a => a.remove());
@@ -2376,18 +2380,21 @@ function placeArrows(l) {
     for (let i = 1; i < pts.length; i++) total += pts[i].distanceTo(pts[i - 1]);
     if (total < 30) return;
     let want = Math.min(ARROW_SPACING_PX / 2, total / 2), run = 0;
+    const view = mapInstance.getPixelBounds().pad(0.2), origin = mapInstance.getPixelOrigin();
     for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i], seg = a.distanceTo(b);
         while (seg && run + seg >= want) {
             const t = (want - run) / seg;
+            const at = L.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            want += ARROW_SPACING_PX;
+            if (!view.contains(at.add(origin))) continue;
             const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
             const icon = L.divIcon({ className: '', iconSize: [12, 12], iconAnchor: [6, 6],
                 html: '<svg width="12" height="12" viewBox="0 0 12 12" style="display:block; transform:rotate(' + ang.toFixed(0) + 'deg)">'
                     + '<path d="M3.5 2.5 L8.5 6 L3.5 9.5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
                     + '<path d="M3.5 2.5 L8.5 6 L3.5 9.5" fill="none" stroke="' + l.color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' });
-            const ll = mapInstance.layerPointToLatLng(L.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
-            l.arrows.push(L.marker(ll, { icon: icon, interactive: false, keyboard: false, pane: 'legArrows' }).addTo(mapInstance));
-            want += ARROW_SPACING_PX;
+            l.arrows.push(L.marker(mapInstance.layerPointToLatLng(at), { icon: icon, interactive: false, keyboard: false, pane: 'legArrows',
+                opacity: l.arrowOpacity ?? 1 }).addTo(mapInstance));
         }
         run += seg;
     }
@@ -2585,7 +2592,7 @@ async function initMap() {
     await loadLegRoutes(map);
     try { arrangeOffsets(); } catch (e) { /* the lines just stay where they are */ }
     placeAllArrows();
-    map.on('zoomend', placeAllArrows);
+    map.on('moveend', placeAllArrows);
 
     const overlay = document.getElementById('map-loading-overlay');
     if (overlay) {
