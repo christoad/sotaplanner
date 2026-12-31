@@ -1228,7 +1228,7 @@ a:hover { text-decoration: underline; }
   /* Outing timeline: colour bar without labels, then the times as a list */
   .timeline-controls { flex-wrap: wrap; }
   .timeline-controls > div { flex: 1 1 140px; }
-  .timeline-controls .form-select { width: 100%; font-size: 16px; }
+  .timeline-controls .form-select, .timeline-controls .form-input { width: 100% !important; font-size: 16px; }
   .timeline-track { margin: 0; }
   .leg-row { display: none; }
   .time-bar { height: 16px; border-radius: var(--r-sm); }
@@ -1705,12 +1705,9 @@ a:hover { text-decoration: underline; }
     </div>
     <div class="timeline-controls">
       <div>
-        <label class="form-label" for="start_time_select">Start time</label>
-        <select class="form-select" id="start_time_select" onchange="updateStartTime()">
-          <?php for ($h = 0; $h < 24; $h++): $val = $h * 60; ?>
-            <option value="<?= $val ?>"<?= $val === $DEFAULT_START_MIN ? ' selected' : '' ?>><?= date('g:i A', mktime($h, 0, 0)) ?></option>
-          <?php endfor; ?>
-        </select>
+        <label class="form-label" for="start_time_input">Start time</label>
+        <?php // Any time (Chris, 2026-12-30): the browser's own time field, a spin wheel on iPhone, typed hour and minute on a Mac ?>
+        <input type="time" class="form-input" id="start_time_input" style="width:auto;" step="300" value="<?= sprintf('%02d:%02d', intdiv($DEFAULT_START_MIN, 60), $DEFAULT_START_MIN % 60) ?>" oninput="updateStartTime()">
       </div>
     </div>
     <?php if (!empty($segments)): ?>
@@ -1977,7 +1974,7 @@ function switchBase(name) {
     });
 }
 
-// ── Start-time pulldown: purely a display offset (doesn't affect any stored
+// ── Start time: purely a display offset (doesn't affect any stored
 // data), so it recomputes clock times in place via JS instead of reloading.
 // Remembered per-browser in localStorage so it sticks across visits.
 const START_TIME_STORAGE_KEY = 'multiActivateStartTimeMin';
@@ -1994,9 +1991,10 @@ function formatClockFromMinutes(min) {
 }
 
 function updateStartTime() {
-    const sel = document.getElementById('start_time_select');
-    if (!sel) return;
-    const startMin = parseInt(sel.value, 10);
+    const inp = document.getElementById('start_time_input');
+    const hm = inp && /^(\d{1,2}):(\d{2})/.exec(inp.value);
+    if (!hm) return;   // field cleared or half typed: keep the times shown
+    const startMin = parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10);
     try { localStorage.setItem(START_TIME_STORAGE_KEY, startMin); } catch (e) {}
     document.querySelectorAll('[data-elapsed-min]').forEach(el => {
         const elapsed = parseInt(el.getAttribute('data-elapsed-min'), 10);
@@ -2078,11 +2076,11 @@ function downloadMultiPdf(withDirections) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    const sel = document.getElementById('start_time_select');
-    if (!sel) return;
+    const inp = document.getElementById('start_time_input');
+    if (!inp) return;
     try {
-        const saved = localStorage.getItem(START_TIME_STORAGE_KEY);
-        if (saved !== null && sel.querySelector('option[value="' + saved + '"]')) sel.value = saved;
+        const saved = parseInt(localStorage.getItem(START_TIME_STORAGE_KEY), 10);
+        if (saved >= 0 && saved < 1440) inp.value = String(Math.floor(saved / 60)).padStart(2, '0') + ':' + String(saved % 60).padStart(2, '0');
     } catch (e) {}
     updateStartTime();
 });
