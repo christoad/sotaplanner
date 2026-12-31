@@ -4,7 +4,7 @@
 // Removal is a soft delete (removed_at / removed_by) so a bad removal can be undone in the database.
 // Table: summit_advisories (created by db_migrate.php).
 
-require_once __DIR__ . '/share_lib.php'; // shareMakeSlug(), get_sota_cache_summit()
+require_once __DIR__ . '/share_lib.php'; // get_sota_cache_summit()
 
 const ADVISORY_MAX_LEN = 500;
 
@@ -56,45 +56,25 @@ function advisory_icon($level) {
 }
 
 /**
- * Where a summit designator in a notice should go for this viewer: their own summit detail page
- * when the summit is on one of their dashboards (the current one first), otherwise the public
- * /s/ page, the same page a shared summit link shows. Null when SOTA has no such summit.
+ * Where a summit designator in a notice should go: its /summits/W6/SD-459 address, which opens the
+ * viewer's own copy or the public page (summit_route.php). Null when SOTA has no such summit.
  */
-function advisory_summit_href($db, $ref, $callsign) {
+function advisory_summit_href($db, $ref) {
     static $memo = [];
-    $key = $ref . '|' . $callsign;
-    if (array_key_exists($key, $memo)) return $memo[$key];
+    if (array_key_exists($ref, $memo)) return $memo[$ref];
     $href = null;
     try {
-        if ($callsign) {
-            $gid = (int)($_SESSION['current_planning_group_id'] ?? 0);
-            $st = $db->prepare("SELECT s.id, s.planning_group_id FROM summits s
-                                WHERE s.sota_ref = ? AND s.planning_group_id IN (
-                                    SELECT pg.id FROM planning_groups pg
-                                    LEFT JOIN planning_group_members pgm ON pgm.planning_group_id = pg.id
-                                    WHERE pg.owner_callsign = ? OR pgm.callsign = ?)
-                                ORDER BY (s.planning_group_id = ?) DESC, s.id LIMIT 1");
-            $st->execute([$ref, $callsign, $callsign, $gid]);
-            if ($row = $st->fetch(PDO::FETCH_ASSOC)) {
-                $href = 'summit_detail.php?id=' . (int)$row['id'];
-                if ((int)$row['planning_group_id'] !== $gid) $href .= '&group=' . (int)$row['planning_group_id'];
-            }
+        $known = (bool)get_sota_cache_summit($ref);
+        if (!$known) {
+            $st = $db->prepare("SELECT 1 FROM summits WHERE sota_ref = ? LIMIT 1");
+            $st->execute([$ref]);
+            $known = (bool)$st->fetchColumn();
         }
-        if ($href === null) {
-            $name = null;
-            if ($c = get_sota_cache_summit($ref)) {
-                $name = $c['name'];
-            } else {
-                $st = $db->prepare("SELECT name FROM summits WHERE sota_ref = ? LIMIT 1");
-                $st->execute([$ref]);
-                $name = $st->fetchColumn() ?: null;
-            }
-            if ($name !== null) $href = 's/' . shareMakeSlug($ref, $name);
-        }
+        if ($known) $href = summitUrl($ref);
     } catch (Throwable $e) {
         $href = null; // a lookup problem just leaves the designator as plain text
     }
-    return $memo[$key] = $href;
+    return $memo[$ref] = $href;
 }
 
 /** Degrees, minutes, seconds and a hemisphere letter to signed decimal degrees. */
@@ -140,7 +120,7 @@ function advisory_message_html($db, $message, $callsign = null, &$pins = null, $
             if (strlen($text) > 4) $link = '<a class="adv-link" href="' . htmlspecialchars($href) . '" target="_blank" rel="noopener noreferrer">';
         } elseif (isset($m['ref'][0])) {
             $ref = shareParseRef($m['ref'][0]); // normalises W6/CT-12 to W6/CT-012
-            $href = $ref ? advisory_summit_href($db, $ref, $callsign) : null;
+            $href = $ref ? advisory_summit_href($db, $ref) : null;
             if ($href) $link = '<a class="adv-link" href="' . htmlspecialchars($href) . '" title="Open ' . htmlspecialchars($ref) . '">';
         } else {
             $lat = $lng = null;

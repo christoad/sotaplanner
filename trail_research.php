@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_trail_data'])) {
         $stmt->execute([$time_up, $time_down, $summit_id]);
     }
     
-    header('Location: summit_detail.php?id=' . $summit_id . '&group=' . $current_group['id']);
+    header('Location: ' . summitUrl($summit['sota_ref'], $summit['planning_group_id']));
     exit;
 }
 
@@ -220,7 +220,7 @@ $google_maps = "https://www.google.com/maps/search/" . urlencode($summit_name . 
   </a>
   <div class="topbar-divider"></div>
   <div class="topbar-nav">
-    <a href="summit_detail.php?id=<?= $summit_id ?>&group=<?= $current_group['id'] ?>">← <?= htmlspecialchars($summit_name) ?></a>
+    <a href="<?= htmlspecialchars(summitUrl($summit_ref, $summit['planning_group_id'])) ?>">← <?= htmlspecialchars($summit_name) ?></a>
   </div>
   <div class="topbar-right">
     <div class="user-chip" onclick="this.classList.toggle('open')" id="userChip">
@@ -330,7 +330,7 @@ $google_maps = "https://www.google.com/maps/search/" . urlencode($summit_name . 
 
           <div class="btn-row">
             <button type="submit" name="save_trail_data" class="btn btn-primary">Save Trail Data</button>
-            <a href="summit_detail.php?id=<?= $summit_id ?>&group=<?= $current_group['id'] ?>" class="btn btn-ghost">Skip for Now</a>
+            <a href="<?= htmlspecialchars(summitUrl($summit_ref, $summit['planning_group_id'])) ?>" class="btn btn-ghost">Skip for Now</a>
           </div>
         </form>
       </div>

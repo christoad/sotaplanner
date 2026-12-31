@@ -617,8 +617,8 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
     ]);
 
     $onclick = $nested
-        ? "window.location='summit_detail.php?id={$summit['id']}&group={$current_group['id']}'"
-        : "handleRowClick(event, {$summit['id']}, {$current_group['id']})";
+        ? "window.location=" . htmlspecialchars(json_encode(summitUrl($summit['sota_ref']))) . ""
+        : "handleRowClick(event, {$summit['id']}, " . htmlspecialchars(json_encode(summitUrl($summit['sota_ref']))) . ")";
     $row_attrs = $nested ? ' data-multi-group="' . (int)$multi_group_id . '"' : '';
     ?>
     <tr class="<?= trim($row_class) ?>" data-summit-id="<?= $summit['id'] ?>" onclick="<?= $onclick ?>"<?= $row_attrs ?>>
@@ -626,7 +626,7 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
             <input type="checkbox" class="row-select" aria-label="Select <?= htmlspecialchars($summit['name'] ?? 'summit') ?>" data-id="<?= $summit['id'] ?>" onchange="toggleRowSelect(<?= $summit['id'] ?>, this.checked)">
         </td>
         <td class="td-main" onclick="event.stopPropagation()">
-            <a href="summit_detail.php?id=<?= $summit['id'] ?>&group=<?= $current_group['id'] ?>" style="text-decoration:none">
+            <a href="<?= htmlspecialchars(summitUrl($summit['sota_ref'])) ?>" style="text-decoration:none">
                 <?php if ($route_order): ?><span class="route-order-chip"><?= $route_order ?></span><?php endif; ?>
                 <div class="summit-name"><?= htmlspecialchars($summit['name']) ?></div>
                 <div class="summit-ref"><?= htmlspecialchars($summit['sota_ref']) ?></div>
@@ -762,7 +762,7 @@ foreach ($summits as $sm) {
         'hike'     => $hike_min > 0 ? formatTime($hike_min) : null,
         'points'   => (int)($sm['points'] ?? 0),
         'badge'    => $badge,
-        'url'      => "summit_detail.php?id={$sm['id']}&group={$current_group['id']}",
+        'url'      => summitUrl($sm['sota_ref']),
         'path'     => extractGpxPath($sm['gpx_file_path'] ?? null),
     ];
 }
@@ -2473,7 +2473,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
         }
     }
 
-    function handleRowClick(event, summitId, groupId) {
+    function handleRowClick(event, summitId, url) {
         if (selectMode) {
             event.stopPropagation();
             const cb = document.querySelector('.row-select[data-id="' + summitId + '"]');
@@ -2483,7 +2483,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             }
             return;
         }
-        window.location = 'summit_detail.php?id=' + summitId + '&group=' + groupId;
+        window.location = url;
     }
 
     // ── Summit search (header box + phone box): filters the list by name or SOTA reference ──

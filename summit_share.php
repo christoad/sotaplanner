@@ -20,9 +20,14 @@ $callsign = getCurrentCallsign();
 $user_units = $callsign ? getUserUnits($db) : null;
 session_write_close();
 
-$base_dir = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/') . '/';
+$base_dir = appBasePath();
 
 if ($summit) $slug = $summit['slug']; // canonical link, even when the visitor used the designator only
+// Old addresses (/s/w6-sd-459, summit_share.php?s=) forward to /summits/W6/SD-459
+if ($summit && !defined('SUMMIT_VIA_ROUTE')) {
+    header('Location: ' . summitUrl($summit['sota_ref']));
+    exit;
+}
 if (!$summit) {
     http_response_code(404);
     ?><!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -362,7 +367,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         <div class="save-banner-title">You already have this summit</div>
         <div class="save-banner-sub">It is already on one of your dashboards.</div>
       </div>
-      <a class="btn btn-primary" href="summit_detail.php?id=<?= (int)$viewer_existing['id'] ?>&group=<?= (int)$viewer_existing['planning_group_id'] ?>">Open it on my dashboard</a>
+      <a class="btn btn-primary" href="<?= htmlspecialchars(summitUrl($ref, (int)$viewer_existing['planning_group_id'])) ?>">Open it on my dashboard</a>
     </div>
   <?php else: ?>
     <div class="save-banner">

@@ -1,6 +1,8 @@
-# Pretty public links for shared summit pages: /s/w6-cc-045-mount-baldy
+# One address per summit, like SOTLAS: /summits/W6/SD-459 (summit_route.php picks your copy or the public page).
+# Old public links /s/w6-sd-459 still work; summit_share.php forwards them to the new address.
 <IfModule mod_rewrite.c>
 RewriteEngine On
+RewriteRule ^summits/([a-z0-9]+)/([a-z0-9]+-[0-9]+)/?$ summit_route.php?ref=$1/$2 [NC,L,QSA]
 RewriteRule ^s/([a-z0-9-]+)/?$ summit_share.php?s=$1 [NC,L,QSA]
 </IfModule>
 

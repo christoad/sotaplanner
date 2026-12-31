@@ -303,6 +303,7 @@ session_start();
             <li class="group"><span class="group-title">Summit page</span>
                 <ul>
                     <li>Download a printable PDF of a summit</li>
+                    <li>Every summit has a short address, like sotaplanner.com/summits/W6/SD-459</li>
                 </ul>
             </li>
             <li class="group"><span class="group-title">Across the site</span>
