@@ -2583,6 +2583,11 @@ if ($tl_show) {
               });
           });
         }
+        // Opened from a Multi-Activate "!" (?discover=1): search at once if this summit was never searched, else show what was found
+        if (new URLSearchParams(location.search).has('discover')) {
+          if (autoBtn && <?= $gx_auto_st === null ? 'true' : 'false' ?>) autoBtn.click();
+          if (!document.getElementById('dr-panel')) document.getElementById('gpx-card').scrollIntoView({ block: 'start' });
+        }
         // If SOTA Maps has routes after all, "No GPX routes available" is not true: the summit just has none in use
         if (list && document.getElementById('gxAutoTitle')) {
           new MutationObserver(function () {
