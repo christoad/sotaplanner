@@ -20,7 +20,7 @@ $callsign = getCurrentCallsign();
 $user_units = $callsign ? getUserUnits($db) : null;
 session_write_close();
 
-$base_dir = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/') . '/';
+$base_dir = appBasePath();
 
 if ($summit) $slug = $summit['slug']; // canonical link, even when the visitor used the designator only
 // Old addresses (/s/w6-sd-459, summit_share.php?s=) forward to /summits/W6/SD-459

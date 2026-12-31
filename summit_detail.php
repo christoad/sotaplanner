@@ -1723,7 +1723,7 @@ if ($tl_show) {
         ?>
         <a href="<?= htmlspecialchars($invite_url0) ?>" target="_blank" class="btn btn-secondary btn-sm">Activation Invite</a>
       <?php else: ?>
-        <a href="<?= htmlspecialchars(summitUrl($summit_ref, $summit['planning_group_id'])) ?>#planned-activations" class="btn btn-secondary btn-sm" onclick="openCreateInvite()">Create Invite</a>
+        <a href="<?= htmlspecialchars(summitUrl($summit_ref, $summit['planning_group_id'])) ?>#planned-activations" class="btn btn-secondary btn-sm" onclick="openCreateInvite(); return false;">Create Invite</a>
       <?php endif; ?>
       <?php if (!empty($summit['sota_ref'])): ?>
         <button type="button" class="btn btn-secondary btn-sm share-tip-host" id="shareSummitBtn" data-url="<?= htmlspecialchars(shareUrl(shareMakeSlug($summit['sota_ref'], $summit['name']))) ?>" onclick="shareSummit(this)" title="Copy the public page link for this summit, anyone can open it without logging in"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg><span id="shareLbl">Share</span><span class="copied-tip">Link copied!</span></button>

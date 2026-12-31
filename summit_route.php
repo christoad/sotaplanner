@@ -25,6 +25,8 @@ function summit_route_pick(): array {
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if ($row && userCanAccessSummit($db, $row)) return [$ref, (int)$row['id'], (int)$row['planning_group_id']];
     }
+    // shortcut: activity_log stores the dashboard's name at the time of each change, so a renamed dashboard
+    // counts as unused here; add a "last opened" record if that ever picks the wrong copy.
     $st = $db->prepare("
         SELECT s.id, s.planning_group_id,
                (SELECT MAX(a.event_time) FROM activity_log a WHERE a.callsign = ? AND a.group_name = pg.name COLLATE utf8mb4_unicode_ci) AS last_used
