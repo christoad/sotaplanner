@@ -1512,8 +1512,8 @@ a:hover { text-decoration: underline; }
             <?php if (!$public_view && !$stop['is_drive_up'] && !$stop['has_trailhead']): ?>
               <a href="trail_research.php?id=<?= $stop['id'] ?>&group=<?= $current_group['id'] ?>" class="tile-warn" title="No starting point saved for <?= htmlspecialchars(addslashes($stop['name'])) ?>. Directions fall back to the summit's peak location. Add a starting point in Trail Research.">!</a>
             <?php endif; ?>
-            <?php // Members open their own summit page; read-only viewers get the public /s/ page.
-              $open_href = $public_view ? 's/' . shareMakeSlug($stop['ref']) : 'summit_detail.php?id=' . (int)$stop['id'] . '&group=' . (int)$current_group['id']; ?>
+            <?php // Members open their own summit page; read-only viewers get the public page (summit_route.php decides).
+              $open_href = summitUrl($stop['ref'], $public_view ? null : (int)$current_group['id']); ?>
             <a href="<?= htmlspecialchars($open_href) ?>" class="tile-open" target="_blank" rel="noopener" title="Open <?= htmlspecialchars($stop['name']) ?> in a new tab" aria-label="Open <?= htmlspecialchars($stop['name']) ?> in a new tab" draggable="false"><?= $OPEN_SVG ?></a>
             <?php if (!$public_view): ?><div class="tile-drag-handle" title="Drag to reorder" onmousedown="this.closest('.tile').draggable = true">⠿</div><?php endif; ?>
           </div>

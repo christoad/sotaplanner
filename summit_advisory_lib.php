@@ -76,8 +76,7 @@ function advisory_summit_href($db, $ref, $callsign) {
                                 ORDER BY (s.planning_group_id = ?) DESC, s.id LIMIT 1");
             $st->execute([$ref, $callsign, $callsign, $gid]);
             if ($row = $st->fetch(PDO::FETCH_ASSOC)) {
-                $href = 'summit_detail.php?id=' . (int)$row['id'];
-                if ((int)$row['planning_group_id'] !== $gid) $href .= '&group=' . (int)$row['planning_group_id'];
+                $href = summitUrl($ref, (int)$row['planning_group_id']);
             }
         }
         if ($href === null) {
@@ -89,7 +88,7 @@ function advisory_summit_href($db, $ref, $callsign) {
                 $st->execute([$ref]);
                 $name = $st->fetchColumn() ?: null;
             }
-            if ($name !== null) $href = 's/' . shareMakeSlug($ref, $name);
+            if ($name !== null) $href = summitUrl($ref);
         }
     } catch (Throwable $e) {
         $href = null; // a lookup problem just leaves the designator as plain text

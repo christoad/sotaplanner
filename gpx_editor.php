@@ -16,7 +16,7 @@ $st->execute([$summit_id]);
 $summit = $st->fetch(PDO::FETCH_ASSOC);
 if (!$summit || !userCanAccessSummit($db, $summit)) { header('Location: index.php'); exit; }
 $group_id = (int)$summit['planning_group_id'];
-$back_url = 'summit_detail.php?id=' . $summit_id . '&group=' . $group_id;
+$back_url = summitUrl($summit['sota_ref'], $group_id);
 if (!canSeeBeta()) { header('Location: ' . $back_url); exit; }
 $user_units = getUserUnits($db);
 $callsign = getCurrentCallsign();

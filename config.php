@@ -580,6 +580,26 @@ function userCanAccessSummit($db, $summit) {
     return (bool)$st->fetchColumn();
 }
 
+/** Folder the site runs in: "/" on production, "/sotaplanner-a/" on a staging slot. */
+function appBasePath(): string {
+    return rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/') . '/';
+}
+
+/**
+ * A summit's address, /summits/W6/SD-459 (same shape as SOTLAS). summit_route.php opens the viewer's
+ * own copy when they have one, else the public page. $group_id adds ?dashboard=N only when it is not
+ * the current dashboard. $extra is more query ("&saved=1", "saved=1") and/or a "#fragment".
+ */
+function summitUrl(string $ref, $group_id = null, string $extra = ''): string {
+    $q = [];
+    if ($group_id && (int)$group_id !== (int)($_SESSION['current_planning_group_id'] ?? 0)) $q[] = 'dashboard=' . (int)$group_id;
+    $frag = '';
+    if (($h = strpos($extra, '#')) !== false) { $frag = substr($extra, $h); $extra = substr($extra, 0, $h); }
+    if (($extra = ltrim($extra, '?&')) !== '') $q[] = $extra;
+    $parts = array_map('rawurlencode', explode('/', strtoupper(trim($ref)), 2));
+    return appBasePath() . 'summits/' . implode('/', $parts) . ($q ? '?' . implode('&', $q) : '') . $frag;
+}
+
 /** Clean a web address a user typed before saving it: only http(s) links are kept, a bare
  *  "www.example.com/..." gets https:// added, anything else (javascript:, data:, ...) becomes null. */
 function cleanUserUrl($url) {

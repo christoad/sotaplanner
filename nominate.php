@@ -526,7 +526,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                 $existing = $stmt->fetch();
 
                 if ($existing) {
-                    header("Location: summit_detail.php?id=" . $existing['id'] . "&group=" . $current_group['id']);
+                    header("Location: " . summitUrl($sota_ref, $current_group['id']));
                     exit;
                 }
 
@@ -616,7 +616,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                     _mark_known_drive_up($db, $summit_id);
 
                     _maybe_set_researched($db, $summit_id);
-                    header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&shared_data=1");
+                    header("Location: " . summitUrl($sota_ref, $current_group['id'], "shared_data=1"));
                     exit;
                 } else {
                     $stmt->execute([
@@ -694,7 +694,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
 
                     logActivity($db, 'Summit nominated', $sota_ref, $summit_data['name'] ?? '', $current_group['name'] ?? '');
                     $qs = $has_gpx ? '&nominated=1' : '&nominated=1&fetch_gpx=1';
-                    header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . $qs);
+                    header("Location: " . summitUrl($sota_ref, $current_group['id'], $qs));
                     exit;
                 }
             } catch (PDOException $e) {
