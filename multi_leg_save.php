@@ -2,6 +2,7 @@
 // AJAX endpoint for Multi-Activate leg settings (see multi_leg_lib.php).
 // POST action = mode    : multi_id, from_id, to_id, mode = car | hike | auto
 // POST action = act_time: multi_id, summit_id, minutes (0 = route default)
+// POST action = act_all : multi_id, minutes (the route's time for every summit; clears every act_time)
 // POST action = after   : multi_id, from_id, to_id (0 if last), choice = hike | back | loop | new
 // POST action = exit    : multi_id, summit_id, exit = back | new (walk down the way we came, or on to this summit's own trailhead)
 // POST action = finish  : multi_id, address_id (0 = back at the starting address)
@@ -49,6 +50,13 @@ if ($action === 'mode') {
     multi_stop_time_set($db, $multi_id, $sid, (int)($_POST['minutes'] ?? 0));
     logActivity($db, 'Multi stop time', "route $multi_id summit $sid", (string)(int)($_POST['minutes'] ?? 0), $group['name']);
     echo json_encode(['ok' => true]);
+} elseif ($action === 'act_all') {
+    // Route pulldown (Chris, 2026-12-30): one time for every summit, overwriting times set on a tile
+    $min = max(10, min(240, (int)($_POST['minutes'] ?? 0)));
+    $db->prepare("UPDATE multi_activations SET activation_time_min = ? WHERE id = ?")->execute([$min, $multi_id]);
+    $db->prepare("DELETE FROM multi_stop_times WHERE multi_activation_id = ?")->execute([$multi_id]);
+    logActivity($db, 'Multi stop time', "route $multi_id all summits", (string)$min, $group['name']);
+    echo json_encode(['ok' => true, 'minutes' => $min]);
 } elseif ($action === 'after') {
     $from_id = (int)($_POST['from_id'] ?? 0);
     $to_id   = (int)($_POST['to_id'] ?? 0);   // 0 for the last summit

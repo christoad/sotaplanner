@@ -777,6 +777,8 @@ a:hover { text-decoration: underline; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 1.5rem; box-shadow: var(--shadow-sm); margin-bottom: 1.5rem; }
 .card-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 1rem; }
+.act-all { display: flex; align-items: center; gap: 0.5rem; font-size: 0.78rem; font-weight: 500; color: var(--ink-3); }
+.act-all .form-select { width: auto; height: 30px; padding-top: 0; padding-bottom: 0; font-size: 0.82rem; }
 
 /* Stat tiles, matches the 4-cell grid on the summit detail page */
 .stat-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; margin-bottom: 1.5rem; }
@@ -1070,7 +1072,15 @@ a:hover { text-decoration: underline; }
 
 /* Cross-highlight (map leg ⇄ gantt segment ⇄ tile) hover states */
 .marker-hl { transform: scale(1.35) !important; box-shadow: 0 0 0 3px #fff, 0 2px 10px rgba(0,0,0,0.5) !important; z-index: 1000 !important; }
-.lmap-num { transition: transform 0.12s, box-shadow 0.12s; }
+.lmap-num { transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
+.lmap-num.marker-az { background: #CC2200; }   /* same red as the activation zone */
+/* Hovered path: dashes flow in the direction of travel */
+.leg-flow { stroke-dasharray: 8 12; animation: leg-flow 0.9s linear infinite; }
+.leg-flow.dotted { stroke-dasharray: 1 13; animation-name: leg-flow-dot; }
+@keyframes leg-flow { to { stroke-dashoffset: -20; } }
+@keyframes leg-flow-dot { to { stroke-dashoffset: -14; } }
+.leg-flow-hide { stroke-opacity: 0; }   /* recorded-track copy drawn over the path: its own dashes would fall out of step */
+@media (prefers-reduced-motion: reduce) { .leg-flow { animation: none; } }
 .time-bar-seg { transition: opacity 0.12s, box-shadow 0.12s; }
 .time-bar-seg.hl-dim { opacity: 0.35; }
 .time-bar-seg.hl-active { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.9), 0 0 0 2px rgba(0,0,0,0.2); }
@@ -1218,7 +1228,7 @@ a:hover { text-decoration: underline; }
   /* Outing timeline: colour bar without labels, then the times as a list */
   .timeline-controls { flex-wrap: wrap; }
   .timeline-controls > div { flex: 1 1 140px; }
-  .timeline-controls .form-select { width: 100%; font-size: 16px; }
+  .timeline-controls .form-select, .timeline-controls .form-input { width: 100% !important; font-size: 16px; }
   .timeline-track { margin: 0; }
   .leg-row { display: none; }
   .time-bar { height: 16px; border-radius: var(--r-sm); }
@@ -1392,7 +1402,23 @@ a:hover { text-decoration: underline; }
 
   <!-- Tiles: reorder (drag or arrows) / remove -->
   <div class="card">
-    <div class="card-title">Route Order<?php if (!$public_view): ?> <span id="reorder-hint" style="font-weight:400; color:var(--ink-3); font-size:0.78rem;">(drag tiles to reorder)</span><?php endif; ?></div>
+    <div class="card-title" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem 1rem;">
+      <span>Route Order<?php if (!$public_view): ?> <span id="reorder-hint" style="font-weight:400; color:var(--ink-3); font-size:0.78rem;">(drag tiles to reorder)</span><?php endif; ?></span>
+      <?php if (!$public_view && $stops):
+          // One time for every summit; picking it replaces times changed on a tile. "Varies" while tiles differ, so any choice applies.
+          $act_opts = array_unique(array_merge([10, 15, 20, 30, 45, 60, 90, 120, 180, 240], [$activation_time_min]));
+          sort($act_opts);
+          $act_mixed = (bool)array_filter($stops, fn($s) => (int)$s['act_min'] !== (int)$activation_time_min); ?>
+        <label class="act-all">On the air at each summit
+          <select class="form-select" onchange="setActAll(this)" title="Sets the time on the air at every summit, replacing times changed on a tile">
+            <?php if ($act_mixed): ?><option value="" selected disabled>Varies</option><?php endif; ?>
+            <?php foreach ($act_opts as $opt): ?>
+              <option value="<?= $opt ?>"<?= !$act_mixed && $opt == $activation_time_min ? ' selected' : '' ?>><?= $opt ?> min</option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+      <?php endif; ?>
+    </div>
     <?php foreach ($alt_suggestions as $si => $sg): ?>
     <div class="alt-suggest">
       <div class="alt-suggest-text"><?php if (($sg['mode'] ?? '') === 'return'): ?>
@@ -1510,7 +1536,8 @@ a:hover { text-decoration: underline; }
           <div class="tile-order"<?= $public_view ? '' : ' title="Drag to reorder" style="cursor:grab"' ?>><?= $i + 1 ?></div>
           <div style="display:flex; align-items:center; gap:6px;">
             <?php if (!$public_view && !$stop['is_drive_up'] && !$stop['has_trailhead']): ?>
-              <a href="trail_research.php?id=<?= $stop['id'] ?>&group=<?= $current_group['id'] ?>" class="tile-warn" title="No starting point saved for <?= htmlspecialchars(addslashes($stop['name'])) ?>. Directions fall back to the summit's peak location. Add a starting point in Trail Research.">!</a>
+              <?php // Opens the summit page, which finds routes (or shows the ones found) when the summit has no track yet ?>
+              <a href="<?= htmlspecialchars(summitUrl($stop['ref'], (int)$current_group['id'], 'discover=1#dr-panel')) ?>" class="tile-warn" target="_blank" rel="noopener" draggable="false" title="No starting point saved for <?= htmlspecialchars($stop['name']) ?>. Directions fall back to the summit's peak location. Open the summit page to find routes and set a starting point.">!</a>
             <?php endif; ?>
             <?php // Members open their own summit page; read-only viewers get the public page (summit_route.php decides).
               $open_href = summitUrl($stop['ref'], $public_view ? null : (int)$current_group['id']); ?>
@@ -1678,12 +1705,9 @@ a:hover { text-decoration: underline; }
     </div>
     <div class="timeline-controls">
       <div>
-        <label class="form-label" for="start_time_select">Start time</label>
-        <select class="form-select" id="start_time_select" onchange="updateStartTime()">
-          <?php for ($h = 0; $h < 24; $h++): $val = $h * 60; ?>
-            <option value="<?= $val ?>"<?= $val === $DEFAULT_START_MIN ? ' selected' : '' ?>><?= date('g:i A', mktime($h, 0, 0)) ?></option>
-          <?php endfor; ?>
-        </select>
+        <label class="form-label" for="start_time_input">Start time</label>
+        <?php // Any time (Chris, 2026-12-30): the browser's own time field, a spin wheel on iPhone, typed hour and minute on a Mac ?>
+        <input type="time" class="form-input" id="start_time_input" style="width:auto;" step="300" value="<?= sprintf('%02d:%02d', intdiv($DEFAULT_START_MIN, 60), $DEFAULT_START_MIN % 60) ?>" oninput="updateStartTime()">
       </div>
     </div>
     <?php if (!empty($segments)): ?>
@@ -1833,7 +1857,9 @@ let activeBase = 'street';
 
 // Cross-highlight state, populated as the map builds its layers
 let legLayers = {};      // legKey -> { layer: L.Polyline, color }
-let stopMarkerEls = {};  // 0-based stop index -> the marker's DOM element
+let stopMarkers = {};    // 0-based stop index -> the summit's L.Marker
+// The icon only exists once the map has a view, so look it up when needed
+function stopMarkerEl(m) { const e = m && m.getElement(); return e ? e.querySelector('div') : null; }
 let azLayers = {};       // 0-based stop index -> L.Polygon (activation zone)
 let stopTrails = {};     // 0-based stop index -> L.Polyline (GPX trail), if any
 let hoverActive = false;
@@ -1855,15 +1881,24 @@ function applyHighlight(legKeys, stopIndexes, azStop) {
         // Hovering a stop lights up all of that stop's hike legs; hovering one hike leg lights up just that leg
         const match = legKeys.includes(k) || (az === null && !hikeKeyMode && l.kind === 'hike' && l.stop != null && stopIndexes.includes(l.stop));
         if (match) {
-            l.layer.setStyle({ weight: 7, opacity: 1 });
+            l.layer.setStyle({ weight: 5, opacity: 1 });
             l.layer.bringToFront();
         } else {
-            l.layer.setStyle({ weight: 4, opacity: 0.2 });
+            l.layer.setStyle({ weight: 3, opacity: 0.2 });
         }
+        legFlow(l, match);
+        l.arrowOpacity = match ? 1 : 0.15;
+        (l.arrows || []).forEach(a => a.setOpacity(l.arrowOpacity));
     });
-    Object.entries(stopMarkerEls).forEach(([idx, el]) => {
-        if (el) el.classList.toggle('marker-hl', stopIndexes.includes(parseInt(idx, 10)));
+    // A summit visited twice has one marker for both stops: it lights up if either stop matches
+    const markerHl = new Map();
+    Object.entries(stopMarkers).forEach(([idx, m]) => {
+        const el = stopMarkerEl(m), i = parseInt(idx, 10);
+        if (!el) return;
+        const cur = markerHl.get(el) || [false, false];
+        markerHl.set(el, [cur[0] || stopIndexes.includes(i), cur[1] || (az !== null && i === az)]);
     });
+    markerHl.forEach((v, el) => { el.classList.toggle('marker-hl', v[0]); el.classList.toggle('marker-az', v[1]); });
     Object.entries(stopTrails).forEach(([idx, layer]) => {
         if (az === null && stopIndexes.includes(parseInt(idx, 10))) {
             layer.setStyle({ weight: 6, opacity: 1 });
@@ -1903,8 +1938,13 @@ function applyHighlight(legKeys, stopIndexes, azStop) {
 function clearHighlight() {
     if (!hoverActive) return;
     hoverActive = false;
-    Object.values(legLayers).forEach(l => l.layer.setStyle({ color: l.color, weight: 4, opacity: 0.85 }));
-    Object.values(stopMarkerEls).forEach(el => { if (el) el.classList.remove('marker-hl'); });
+    Object.values(legLayers).forEach(l => {
+        l.layer.setStyle({ color: l.color, weight: 3, opacity: 0.85 });
+        legFlow(l, false);
+        l.arrowOpacity = 1;
+        (l.arrows || []).forEach(a => a.setOpacity(1));
+    });
+    Object.values(stopMarkers).forEach(m => { const el = stopMarkerEl(m); if (el) el.classList.remove('marker-hl', 'marker-az'); });
     Object.values(stopTrails).forEach(l => l.setStyle({ weight: 3, opacity: 0.85 }));
     Object.values(azLayers).forEach(l => l.setStyle({ weight: 2, opacity: 1, fillOpacity: 0.15, dashArray: '5,4' }));
     document.querySelectorAll('.hl-active, .hl-dim').forEach(el => el.classList.remove('hl-active', 'hl-dim'));
@@ -1934,7 +1974,7 @@ function switchBase(name) {
     });
 }
 
-// ── Start-time pulldown: purely a display offset (doesn't affect any stored
+// ── Start time: purely a display offset (doesn't affect any stored
 // data), so it recomputes clock times in place via JS instead of reloading.
 // Remembered per-browser in localStorage so it sticks across visits.
 const START_TIME_STORAGE_KEY = 'multiActivateStartTimeMin';
@@ -1951,9 +1991,10 @@ function formatClockFromMinutes(min) {
 }
 
 function updateStartTime() {
-    const sel = document.getElementById('start_time_select');
-    if (!sel) return;
-    const startMin = parseInt(sel.value, 10);
+    const inp = document.getElementById('start_time_input');
+    const hm = inp && /^(\d{1,2}):(\d{2})/.exec(inp.value);
+    if (!hm) return;   // field cleared or half typed: keep the times shown
+    const startMin = parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10);
     try { localStorage.setItem(START_TIME_STORAGE_KEY, startMin); } catch (e) {}
     document.querySelectorAll('[data-elapsed-min]').forEach(el => {
         const elapsed = parseInt(el.getAttribute('data-elapsed-min'), 10);
@@ -2035,11 +2076,11 @@ function downloadMultiPdf(withDirections) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    const sel = document.getElementById('start_time_select');
-    if (!sel) return;
+    const inp = document.getElementById('start_time_input');
+    if (!inp) return;
     try {
-        const saved = localStorage.getItem(START_TIME_STORAGE_KEY);
-        if (saved !== null && sel.querySelector('option[value="' + saved + '"]')) sel.value = saved;
+        const saved = parseInt(localStorage.getItem(START_TIME_STORAGE_KEY), 10);
+        if (saved >= 0 && saved < 1440) inp.value = String(Math.floor(saved / 60)).padStart(2, '0') + ':' + String(saved % 60).padStart(2, '0');
     } catch (e) {}
     updateStartTime();
 });
@@ -2186,12 +2227,12 @@ async function loadLegRoutes(map) {
         const driven = leg.geom;
         const coords = driven && driven.length > 1 ? driven : [leg.from, leg.to];
         const poly = L.polyline(coords, {
-            color: leg.color, weight: 4, opacity: 0.85,
+            color: leg.color, weight: 3, opacity: 0.85,
             dashArray: driven ? null : '6 6'
         }).addTo(map).bindTooltip(leg.label);
         poly.on('mouseover', () => highlightLeg(leg.key));
         poly.on('mouseout', clearHighlight);
-        legLayers[leg.key] = { layer: poly, color: leg.color, base: thinPath(coords, 600), kind: 'drive', stop: null };
+        legLayers[leg.key] = { layer: poly, line: poly, flow: [[poly, false]], color: leg.color, base: thinPath(coords, 600), kind: 'drive', stop: null };
     });
 }
 
@@ -2271,9 +2312,10 @@ function drawHikes(map, bounds) {
         if (!raw) return;
         const base = thinPath(raw, 500);
         const dotted = !!h.dotted;
-        const mainPoly = L.polyline(base, { color: h.color, weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round', dashArray: dotted ? '1 8' : null })
+        const mainPoly = L.polyline(base, { color: h.color, weight: 3, opacity: 0.9, lineCap: 'round', lineJoin: 'round', dashArray: dotted ? '1 8' : null })
             .addTo(map).bindTooltip(h.label + (h.note ? ' (' + h.note + ')' : ''));
         let poly = mainPoly;
+        const flow = [[mainPoly, dotted]];
         // Stretches that follow a recorded GPX track are drawn solid over the dotted estimate
         if (raw.proven && base.length === raw.length && raw.proven.length === raw.length) {
             const fl = raw.proven, runs = [];
@@ -2284,10 +2326,11 @@ function drawHikes(map, bounds) {
             }
             if (runs.length) {
                 const cut = ll => runs.map(r => ll.slice(r[0], r[1] + 1));
-                const solid = L.polyline(cut(base), { color: h.color, weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round' })
+                const solid = L.polyline(cut(base), { color: h.color, weight: 3, opacity: 0.9, lineCap: 'round', lineJoin: 'round' })
                     .addTo(map).bindTooltip(h.label + ' (recorded GPX track)');
                 solid.on('mouseover', () => highlightLeg(h.key));
                 solid.on('mouseout', clearHighlight);
+                flow.push([solid, false]);
                 poly = {
                     setStyle: s => { mainPoly.setStyle(s); solid.setStyle(s); },
                     setLatLngs: ll => { mainPoly.setLatLngs(ll); solid.setLatLngs(cut(ll)); },
@@ -2297,14 +2340,14 @@ function drawHikes(map, bounds) {
         }
         mainPoly.on('mouseover', () => highlightLeg(h.key));
         mainPoly.on('mouseout', clearHighlight);
-        legLayers[h.key] = { layer: poly, color: h.color, base: base, kind: 'hike', stop: h.stop };
+        legLayers[h.key] = { layer: poly, line: mainPoly, flow: flow, color: h.color, base: base, kind: 'hike', stop: h.stop };
         base.forEach(function(p) { bounds.push(p); });
     });
 }
 
 // Which paths run along the same ground? Wherever two or more run together (even for only part of
 // their length, and even in opposite directions), each gets its own lane, lines touching side by side.
-const LANE_PX = 4.5, LANE_NEAR_M = 30, LANE_CELL_M = 40;
+const LANE_PX = 3.5, LANE_NEAR_M = 30, LANE_CELL_M = 40;
 function toMeters(p) { return [p[1] * Math.cos(p[0] * Math.PI / 180) * 111320, p[0] * 110540]; }
 function nearestDense(grid, x, y) {
     const cx = Math.floor(x / LANE_CELL_M), cy = Math.floor(y / LANE_CELL_M);
@@ -2342,6 +2385,49 @@ function applyOffsets() {
         if (l.lanes && l.base) l.layer.setLatLngs(offsetLatLngs(l.base, l.lanes, l.sign));
     });
 }
+// Small arrowheads along every path show which way it is walked or driven. Spaced on screen and only drawn in view
+// (zoomed in, a long drive would need thousands), so redone after each pan or zoom.
+const ARROW_SPACING_PX = 110;
+function placeArrows(l) {
+    (l.arrows || []).forEach(a => a.remove());
+    l.arrows = [];
+    const pts = l.line.getLatLngs().map(ll => mapInstance.latLngToLayerPoint(ll));
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += pts[i].distanceTo(pts[i - 1]);
+    if (total < 30) return;
+    let want = Math.min(ARROW_SPACING_PX / 2, total / 2), run = 0;
+    const view = mapInstance.getPixelBounds().pad(0.2), origin = mapInstance.getPixelOrigin();
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], seg = a.distanceTo(b);
+        while (seg && run + seg >= want) {
+            const t = (want - run) / seg;
+            const at = L.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            want += ARROW_SPACING_PX;
+            if (!view.contains(at.add(origin))) continue;
+            const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+            const icon = L.divIcon({ className: '', iconSize: [12, 12], iconAnchor: [6, 6],
+                html: '<svg width="12" height="12" viewBox="0 0 12 12" style="display:block; transform:rotate(' + ang.toFixed(0) + 'deg)">'
+                    + '<path d="M3.5 2.5 L8.5 6 L3.5 9.5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+                    + '<path d="M3.5 2.5 L8.5 6 L3.5 9.5" fill="none" stroke="' + l.color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' });
+            l.arrows.push(L.marker(mapInstance.layerPointToLatLng(at), { icon: icon, interactive: false, keyboard: false, pane: 'legArrows',
+                opacity: l.arrowOpacity ?? 1 }).addTo(mapInstance));
+        }
+        run += seg;
+    }
+}
+function placeAllArrows() {
+    Object.values(legLayers).forEach(function(l) { if (l.line) placeArrows(l); });
+}
+// Only the full path moves (as even dashes, whatever its resting style); any copy drawn over parts of it is hidden meanwhile
+function legFlow(l, on) {
+    (l.flow || []).forEach(function(f, i) {
+        const el = f[0].getElement && f[0].getElement();
+        if (!el) return;
+        el.classList.toggle(i === 0 ? 'leg-flow' : 'leg-flow-hide', on);
+        el.classList.toggle('dotted', on && f[1] && l.flow.length === 1);
+    });
+}
+
 function arrangeOffsets() {
     const keys = Array.from(document.querySelectorAll('.time-bar-seg[data-leg-key]')).map(el => el.getAttribute('data-leg-key'))
         .filter(k => legLayers[k] && legLayers[k].base && legLayers[k].base.length > 1);
@@ -2402,6 +2488,10 @@ async function initMap() {
     if (!el) return;
     const map = L.map('multi-map', { zoomControl: true });
     mapInstance = map;
+    // Direction arrows sit above the lines but below the summit markers, and never catch the mouse
+    map.createPane('legArrows');
+    map.getPane('legArrows').style.zIndex = 450;
+    map.getPane('legArrows').style.pointerEvents = 'none';
     baseLayers = {
         street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19 }),
         topo:   L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',   { attribution: '© <a href="https://opentopomap.org">OpenTopoMap</a>',      maxZoom: 17 }),
@@ -2442,9 +2532,7 @@ async function initMap() {
         const tooltip = (multi ? 'Visited as #' + orders.join(' and #') : '#' + first.order) + ' ' + first.name + ' (' + first.ref + ')';
         const markerPos = [first.summit_lat, first.summit_lng];
         const marker = L.marker(markerPos, { icon: icon }).addTo(map).bindTooltip(tooltip);
-        const el = marker.getElement();
-        const iconEl = el ? el.querySelector('div') : null;
-        orders.forEach(o => { stopMarkerEls[o - 1] = iconEl; });
+        orders.forEach(o => { stopMarkers[o - 1] = marker; });
         marker.on('mouseover', () => highlightStop(orders[0] - 1));
         marker.on('mouseout', clearHighlight);
     });
@@ -2519,6 +2607,8 @@ async function initMap() {
     // dashed straight line per leg if Google has no road line for that leg.
     await loadLegRoutes(map);
     try { arrangeOffsets(); } catch (e) { /* the lines just stay where they are */ }
+    placeAllArrows();
+    map.on('moveend', placeAllArrows);
 
     const overlay = document.getElementById('map-loading-overlay');
     if (overlay) {
@@ -2933,6 +3023,19 @@ function setExit(i, which) {
     const s = MAP_STOPS[i];
     if (!s) return;
     legPost({ action: 'exit', summit_id: s.id, exit: which });
+}
+// Route pulldown: every summit gets this time (tile times are cleared); the reload carries it so the page saves it as the route's time
+function setActAll(sel) {
+    sel.disabled = true;
+    fetch('multi_leg_save.php', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'act_all', multi_id: MULTI_ID, minutes: sel.value }) })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.ok) { sel.disabled = false; alert(d.error || 'Could not save that change.'); return; }
+            const url = new URL(window.location);
+            url.searchParams.set('activation_time', d.minutes);
+            window.location = url.toString();
+        })
+        .catch(() => { sel.disabled = false; alert('Could not save that change. Check your connection and try again.'); });
 }
 function setActTime(i, minutes) {
     const s = MAP_STOPS[i];
