@@ -297,6 +297,8 @@ session_start();
         <ul>
             <li class="group"><span class="group-title">Multi-Activate</span>
                 <ul>
+                    <li>Arrows on the map show which way each route goes</li>
+                    <li>Set the time on the air for every summit at once</li>
                     <li>PDF with or without driving directions, QR code to each starting point</li>
                 </ul>
             </li>
