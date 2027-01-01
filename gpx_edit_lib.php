@@ -75,8 +75,10 @@ function ge_versions_for_page($summit_id, $group_id) {
     return array_reverse($out);
 }
 
-/** What sort of track a file is, from its name: edited, sotamaps, community (global library) or upload. */
+/** What sort of track a file is, from its name: edited, sotamaps, contrib (library track shared by an
+ *  activator outside SOTA Maps, named ..._contrib_...), community (SOTA Maps library) or upload. */
 function ge_track_kind($filename, $from_global) {
+    if (strpos($filename, '_contrib_') !== false) return 'contrib';
     if ($from_global) return 'community';
     if (strpos($filename, 'edit_') === 0) return 'edited';
     if (strpos($filename, '_sotamaps_') !== false) return 'sotamaps';
@@ -103,10 +105,10 @@ function ge_history_note_current($db, $summit_id, $group_id) {
     }
     if ($idx === null) {
         $kind = ge_track_kind($c['filename'], !empty($c['from_global_library']));
-        $labels = ['community' => 'Community track from SOTA Maps', 'sotamaps' => 'Route from SOTA Maps',
+        $labels = ['community' => 'Community track from SOTA Maps', 'sotamaps' => 'Route from SOTA Maps', 'contrib' => 'Community track',
                    'edited' => 'Edited track', 'upload' => 'Uploaded track'];
         $h['versions'][] = [
-            'label'      => $h['versions'] ? $labels[$kind] : ($kind === 'community' ? 'Original (community track from SOTA Maps)' : 'Original track'),
+            'label'      => $h['versions'] ? $labels[$kind] : ($kind === 'community' ? 'Original (community track from SOTA Maps)' : ($kind === 'contrib' ? 'Original (community track)' : 'Original track')),
             'kind'       => $kind,
             'file_path'  => $c['file_path'],
             'filename'   => $c['filename'],
@@ -508,30 +510,6 @@ function ge_restore($db, array $summit, $group_id, $index, array $opt) {
     ge_history_save($summit_id, $group_id, $h);
     summit_log_event($db, $summit_id, 'GPX track', '', 'Restored in the GPX editor: ' . ($v['label'] ?? 'earlier version'));
     return ['ok' => true, 'versions' => ge_versions_for_page($summit_id, $group_id)];
-}
-
-/** Elevations (m) for up to 100 points from Open-Meteo's terrain data (Copernicus DEM, 90 m). */
-function ge_elevations(array $lats, array $lons) {
-    $n = min(count($lats), count($lons), 100);
-    if ($n < 1) return ['ok' => true, 'ele' => []];
-    $la = []; $lo = [];
-    for ($i = 0; $i < $n; $i++) {
-        $a = (float)$lats[$i]; $b = (float)$lons[$i];
-        if ($a < -90 || $a > 90 || $b < -180 || $b > 180) return ['ok' => false, 'error' => 'Coordinates out of range'];
-        $la[] = round($a, 5); $lo[] = round($b, 5);
-    }
-    $url = 'https://api.open-meteo.com/v1/elevation?latitude=' . implode(',', $la) . '&longitude=' . implode(',', $lo);
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 12,
-                            CURLOPT_USERAGENT => 'SOTAplanner GPX editor']);
-    $body = curl_exec($ch);
-    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    $j = $body ? json_decode($body, true) : null;
-    if ($http !== 200 || !isset($j['elevation']) || !is_array($j['elevation'])) {
-        return ['ok' => false, 'error' => 'Elevation service unavailable'];
-    }
-    return ['ok' => true, 'ele' => array_map(fn($e) => $e === null ? null : round((float)$e, 1), $j['elevation'])];
 }
 
 // ── One track box on the summit page (2026-11-29) ─────────────────────────────

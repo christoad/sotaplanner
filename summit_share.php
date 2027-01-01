@@ -20,9 +20,14 @@ $callsign = getCurrentCallsign();
 $user_units = $callsign ? getUserUnits($db) : null;
 session_write_close();
 
-$base_dir = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/') . '/';
+$base_dir = appBasePath();
 
 if ($summit) $slug = $summit['slug']; // canonical link, even when the visitor used the designator only
+// Old addresses (/s/w6-sd-459, summit_share.php?s=) forward to /summits/W6/SD-459
+if ($summit && !defined('SUMMIT_VIA_ROUTE')) {
+    header('Location: ' . summitUrl($summit['sota_ref']));
+    exit;
+}
 if (!$summit) {
     http_response_code(404);
     ?><!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -70,10 +75,11 @@ $maps_track = null;
 if (!empty($summit['sota_ref']) && empty($summit['gpx_opted_out'])) {
     $from_lib = !$gpx_data || !empty($gpx_data['from_global_library']);
     if ($from_lib) {
-        $gl = $db->prepare("SELECT file_path, source_callsign, source_track_title, sotamaps_track_count FROM global_gpx_tracks WHERE sota_ref = ?");
+        $gl = $db->prepare("SELECT file_path, source_callsign, source_track_title, sotamaps_track_count, source FROM global_gpx_tracks WHERE sota_ref = ?");
         $gl->execute([$summit['sota_ref']]);
         if ($row = $gl->fetch()) {
-            $maps_track = ['title' => trim((string)$row['source_track_title']), 'by' => strtoupper(trim((string)$row['source_callsign'])), 'notes' => ''];
+            $maps_track = ['title' => trim((string)$row['source_track_title']), 'by' => strtoupper(trim((string)$row['source_callsign'])), 'notes' => '',
+                           'contrib' => ($row['source'] ?? '') === 'contrib']; // contributed tracks show no source or contributor (Chris, 2026-12-20)
             if (is_file($row['file_path'])) {
                 $head = (string)@file_get_contents($row['file_path'], false, null, 0, 30000);
                 $found = [];
@@ -238,7 +244,8 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     .save-banner-sub p { margin: 0; }
     .save-banner .btn-primary { flex-shrink: 0; }
     .time-bar { height: 44px; border-radius: var(--r-md); overflow: hidden; display: flex; gap: 2px; margin-bottom: 6px; }
-    .time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0 6px; }
+    .time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0; }
+    .time-bar-seg > span.no-fit { display: none; }
     .time-bar-label { color: rgba(255,255,255,0.95); font-size: 0.7rem; font-weight: 600; white-space: nowrap; line-height: 1.25; }
     .time-bar-time { color: rgba(255,255,255,0.8); font-size: 0.65rem; white-space: nowrap; line-height: 1.25; }
     .time-bar-seg.ph { background: var(--bg-2); border: 1px dashed var(--border-2); }
@@ -316,7 +323,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
       .layout { grid-template-columns: minmax(0, 1fr); }
       .layout > * { min-width: 0; overflow-wrap: anywhere; }
       .time-bar { height: auto; min-height: 44px; }
-      .time-bar-seg { padding: 4px 3px; text-align: center; }
+      .time-bar-seg { padding: 4px 0; text-align: center; }
       .time-bar-label, .time-bar-time { white-space: normal; }
       .stat-grid { grid-template-columns: 1fr 1fr; }
       .stat-grid .stat-cell:last-child { grid-column: 1 / -1; }
@@ -360,7 +367,7 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         <div class="save-banner-title">You already have this summit</div>
         <div class="save-banner-sub">It is already on one of your dashboards.</div>
       </div>
-      <a class="btn btn-primary" href="summit_detail.php?id=<?= (int)$viewer_existing['id'] ?>&group=<?= (int)$viewer_existing['planning_group_id'] ?>">Open it on my dashboard</a>
+      <a class="btn btn-primary" href="<?= htmlspecialchars(summitUrl($ref, (int)$viewer_existing['planning_group_id'])) ?>">Open it on my dashboard</a>
     </div>
   <?php else: ?>
     <div class="save-banner">
@@ -469,15 +476,15 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             <span class="time-bar-label">Travel</span>
             <span class="time-bar-time">Save for drive times</span>
           </div>
-          <div class="time-bar-seg" style="flex:<?= max(1, $hike_up_min) ?>; background:#6E8155;">
+          <div class="time-bar-seg" style="flex:<?= max(1, $hike_up_min) ?>; background:#6E8155;" title="Hike Up: <?= formatTime($hike_up_min) ?>">
             <span class="time-bar-label">Hike Up</span>
             <span class="time-bar-time"><?= formatTime($hike_up_min) ?></span>
           </div>
-          <div class="time-bar-seg" id="barRadio" style="flex:<?= $act_min ?>; background:#C07840;">
+          <div class="time-bar-seg" id="barRadio" style="flex:<?= $act_min ?>; background:#C07840;" title="Radio: <?= formatTime($act_min) ?>">
             <span class="time-bar-label">Radio</span>
             <span class="time-bar-time" id="barRadioTime"><?= formatTime($act_min) ?></span>
           </div>
-          <div class="time-bar-seg" style="flex:<?= max(1, $hike_down_min) ?>; background:#6E8155;">
+          <div class="time-bar-seg" style="flex:<?= max(1, $hike_down_min) ?>; background:#6E8155;" title="Hike Down: <?= formatTime($hike_down_min) ?>">
             <span class="time-bar-label">Hike Down</span>
             <span class="time-bar-time"><?= formatTime($hike_down_min) ?></span>
           </div>
@@ -581,12 +588,14 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
       <div class="card" style="margin-bottom:1rem;">
         <div class="card-title">Community Route</div>
         <div style="font-size:0.78rem; color:var(--blue); font-weight:500; margin-bottom:0.5rem;">
-          From the <a href="https://sotamaps.org" target="_blank" rel="noopener" style="color:var(--blue);">SOTA Mapping Project</a>
+          <?php if (!$maps_track['contrib']): ?>
+            From the <a href="https://sotamaps.org" target="_blank" rel="noopener" style="color:var(--blue);">SOTA Mapping Project</a>
+          <?php endif; ?>
         </div>
         <?php if ($maps_track['title']): ?>
           <div style="font-size:0.9rem; font-weight:600; line-height:1.35;"><?= htmlspecialchars($maps_track['title']) ?></div>
         <?php endif; ?>
-        <?php if ($maps_track['by']): ?>
+        <?php if ($maps_track['by'] && !$maps_track['contrib']): ?>
           <div style="font-size:0.78rem; color:var(--ink-3); margin-top:0.15rem;">Submitted by <span style="font-family:var(--font-mono); font-weight:600; color:var(--ink-2);"><?= htmlspecialchars($maps_track['by']) ?></span></div>
         <?php endif; ?>
         <?php if ($maps_track['notes']): ?>
@@ -654,6 +663,8 @@ function applyActTime(minutes) {
     document.getElementById('barTotal').textContent = fmtMin(HIKE_MIN + minutes);
     var ph = Math.max(1, Math.round((HIKE_MIN + minutes) * 0.22));
     document.querySelectorAll('.js-travel-ph').forEach(function (e) { e.style.flex = ph; });
+    radio.title = 'Radio: ' + fmtMin(minutes);
+    fitBarLabels();
   }
 }
 function startActTimeEdit() {
@@ -996,6 +1007,17 @@ fetch(feed('activations')).then(r => r.json()).then(function (j) {
     document.getElementById('cnCount').textContent = n ? n + ' article' + (n === 1 ? '' : 's') : '';
   }).catch(function () { body.innerHTML = '<p style="color:var(--ink-3); font-size:0.875rem;">Could not load articles right now. Try again later.</p>'; });
 })();
+</script>
+<script>
+// Words too wide for their bar block are left out (the block's tooltip still has the name and time)
+function fitBarLabels() {
+  document.querySelectorAll('.time-bar-seg > span').forEach(function (t) {
+    t.classList.remove('no-fit');
+    if (t.offsetWidth + 6 > t.parentElement.clientWidth) t.classList.add('no-fit');
+  });
+}
+window.addEventListener('load', fitBarLabels);
+window.addEventListener('resize', fitBarLabels);
 </script>
 </body>
 </html>

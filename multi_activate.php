@@ -10,23 +10,24 @@ require_once 'multi_leg_lib.php';     // car/hike between summits + finish addre
 require_once 'multi_elev_lib.php';    // elevation profiles of the hikes (page and PDF)
 require_once 'multi_break_lib.php';   // breaks (rest stops) placed between summits
 require_once 'share_lib.php';         // shareMakeSlug() for the public /s/ link on read-only tiles
+require_once 'invite_lib.php';        // private share links (?t=token), see multi_share_resolve()
 session_start();
 
 $db = getDbConnection();
 
 // ── Public (shared) view ────────────────────────────────────────────────────
-// A saved route's link (multi_activate.php?id=N) opens for anyone. Members of
+// A saved route's share link (multi_activate.php?t=<token>, or ?id=N for routes saved
+// before 2026-12-12, see multi_share_resolve()) opens for anyone. Members of
 // the route's dashboard get the normal editable page; everyone else (signed
 // out, or signed in to a different dashboard) gets a read-only copy with an
 // "Add this Multi-Summit to your own dashboard" button. The public copy never shows the owner's
 // starting address: no home marker, and drive legs run between summits only.
 $public_view = false;
 $multi_row = null;
-if (isset($_GET['id'])) {
-    $stmt = $db->prepare("SELECT * FROM multi_activations WHERE id = ?");
-    $stmt->execute([(int)$_GET['id']]);
-    $multi_row = $stmt->fetch();
-    if (!$multi_row) { header('Location: ' . (getCurrentCallsign() ? 'index.php' : 'login.php')); exit; }
+if (isset($_GET['id']) || isset($_GET['t'])) {
+    $multi_row = multi_share_resolve($db);
+    if (!$multi_row) invite_error_page('route');
+    $_GET['id'] = (int)$multi_row['id'];   // the rest of the page reads ?id=
 
     $viewer = getCurrentCallsign();
     $is_member = false;
@@ -236,7 +237,10 @@ foreach ($summit_ids as $sid) {
 
     $stops[] = [
         'id' => (int)$s['id'], 'name' => $s['name'], 'ref' => $s['sota_ref'],
-        'points' => (int)$s['points'], 'difficulty' => $s['difficulty'], 'status' => $s['status'],
+        'points' => (int)$s['points'],
+        'bonus' => (!empty($s['bonus_points']) && isWinterBonusSeasonActive($s['latitude'])) ? (int)$s['bonus_points'] : 0,
+        'bonus_tip' => winterBonusSeasonText($s['bonus_points'] ?? 0, $s['latitude']),
+        'difficulty' => $s['difficulty'], 'status' => $s['status'],
         'lat' => $lat, 'lng' => $lng,
         'summit_lat' => (float)$s['latitude'], 'summit_lng' => (float)$s['longitude'], 'elev_m' => (float)($s['elevation_m'] ?? 0),
         'hike_min' => (int)$hike_min, 'dist_mi' => $dist, 'elev_ft' => $elev,
@@ -484,9 +488,12 @@ $segments = array_values(array_filter($segments, fn($s) => $s['minutes'] > 0));
 // a row of ambiguous dots. Segments for a given stop are already contiguous.
 $stop_spans = [];
 $cursor = 0;
-foreach ($segments as $seg) {
+foreach ($segments as &$seg) {
     $seg_start = $cursor;
     $cursor += $seg['minutes'];
+    // Blocks are placed by the same percentages as the time ticks, so the two always line up
+    $seg['pct_start'] = $total_min > 0 ? round($seg_start / $total_min * 100, 2) : 0;
+    $seg['pct_w']     = $total_min > 0 ? round($seg['minutes'] / $total_min * 100, 2) : 0;
     if ($seg['stop'] === null) continue;
     $i = $seg['stop'];
     if (!isset($stop_spans[$i])) {
@@ -495,6 +502,7 @@ foreach ($segments as $seg) {
         $stop_spans[$i]['end'] = $cursor;
     }
 }
+unset($seg);
 foreach ($stop_spans as &$sp) {
     $sp['pct_start'] = $total_min > 0 ? round($sp['start'] / $total_min * 100, 2) : 0;
     $sp['pct_end']   = $total_min > 0 ? round($sp['end']   / $total_min * 100, 2) : 0;
@@ -518,6 +526,7 @@ $SEG_COLORS = ['drive' => '#7A6858', 'hike' => '#6E8155', 'radio' => '#DE6E5A', 
 // Aggregate stats snapshot, persisted on save so the dashboard can show a
 // summary row for the whole route without recomputing hike/drive times live.
 $total_points_sum = array_sum(array_column($stops, 'points'));
+$total_bonus_sum = array_sum(array_column($stops, 'bonus'));
 $total_hike_min_sum = array_sum(array_column($stops, 'hike_min'));
 $total_drive_min_sum = array_sum(array_filter($leg_times)) + ($return_leg_time ?: 0);
 $total_dist_mi_sum = array_sum(array_map(fn($s) => $s['dist_mi'] ?? 0, $stops));
@@ -558,6 +567,7 @@ if ($public_view) {
     $stmt->execute([$current_group['id'], $multi_name ?: null, $activation_time_min, getCurrentCallsign(),
                      $total_points_sum, $total_hike_min_sum, $total_drive_min_sum, $total_min, $total_dist_mi_sum, $total_elev_ft_sum]);
     $multi_id = (int)$db->lastInsertId();
+    multi_share_mark_new($db, $multi_id);
     logActivity($db, 'Multi-activation saved', $multi_name ?: (count($summit_ids) . '-summit route'), count($summit_ids) . ' summits', $current_group['name']);
 }
 if (!$public_view && !$no_save) {
@@ -670,7 +680,13 @@ foreach ($stmt->fetchAll() as $s) {
 }
 endif;
 
-$share_url = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'sotaplanner.com') . rtrim(dirname($_SERVER['PHP_SELF']), '/') . '/multi_activate.php?id=' . $multi_id;
+// Guests never create a code: they opened the route with its code, or an older route by number
+if ($public_view) {
+    $share_q = !empty($multi_row['share_token']) ? 't=' . $multi_row['share_token'] : 'id=' . (int)$multi_id;
+} else {
+    $share_q = $multi_id ? multi_share_query($db, $multi_id) : '';
+}
+$share_url = invite_site_base() . '/multi_activate.php?' . $share_q;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -761,12 +777,16 @@ a:hover { text-decoration: underline; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 1.5rem; box-shadow: var(--shadow-sm); margin-bottom: 1.5rem; }
 .card-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 1rem; }
+.act-all { display: flex; align-items: center; gap: 0.5rem; font-size: 0.78rem; font-weight: 500; color: var(--ink-3); }
+.act-all .form-select { width: auto; height: 30px; padding-top: 0; padding-bottom: 0; font-size: 0.82rem; }
 
 /* Stat tiles, matches the 4-cell grid on the summit detail page */
 .stat-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; margin-bottom: 1.5rem; }
 .stat-cell { background: var(--surface); padding: 1rem 1.25rem; }
 .stat-cell-label { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); margin-bottom: 5px; }
 .stat-cell-val   { font-size: 1.1rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
+/* Winter bonus: browser tooltip (title), since the stat grid and tile row clip anything that overflows */
+.bonus-badge { font-size: 0.65em; font-weight: 700; color: var(--orange); margin-left: 2px; vertical-align: super; line-height: 1; cursor: help; }
 .stat-cell-sub   { font-size: 0.72rem; color: var(--ink-3); margin-top: 3px; }
 @media (max-width: 640px) { .stat-grid-4 { grid-template-columns: 1fr 1fr; } }
 
@@ -1052,7 +1072,15 @@ a:hover { text-decoration: underline; }
 
 /* Cross-highlight (map leg ⇄ gantt segment ⇄ tile) hover states */
 .marker-hl { transform: scale(1.35) !important; box-shadow: 0 0 0 3px #fff, 0 2px 10px rgba(0,0,0,0.5) !important; z-index: 1000 !important; }
-.lmap-num { transition: transform 0.12s, box-shadow 0.12s; }
+.lmap-num { transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
+.lmap-num.marker-az { background: #CC2200; }   /* same red as the activation zone */
+/* Hovered path: dashes flow in the direction of travel */
+.leg-flow { stroke-dasharray: 8 12; animation: leg-flow 0.9s linear infinite; }
+.leg-flow.dotted { stroke-dasharray: 1 13; animation-name: leg-flow-dot; }
+@keyframes leg-flow { to { stroke-dashoffset: -20; } }
+@keyframes leg-flow-dot { to { stroke-dashoffset: -14; } }
+.leg-flow-hide { stroke-opacity: 0; }   /* recorded-track copy drawn over the path: its own dashes would fall out of step */
+@media (prefers-reduced-motion: reduce) { .leg-flow { animation: none; } }
 .time-bar-seg { transition: opacity 0.12s, box-shadow 0.12s; }
 .time-bar-seg.hl-dim { opacity: 0.35; }
 .time-bar-seg.hl-active { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.9), 0 0 0 2px rgba(0,0,0,0.2); }
@@ -1064,8 +1092,10 @@ a:hover { text-decoration: underline; }
 .tile.hl-active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-border); }
 
 /* Gantt */
-.time-bar { height: 44px; border-radius: var(--r-md); overflow: hidden; display: flex; gap: 2px; margin-bottom: 6px; }
-.time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0 6px; }
+.time-bar { position: relative; height: 44px; border-radius: var(--r-md); overflow: hidden; margin-bottom: 6px; }
+.time-bar-seg { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0 4px; border-left: 2px solid var(--surface); }
+.time-bar-seg:first-child { border-left: 0; }
+.time-bar-seg.seg-narrow .time-bar-label, .time-bar-seg.seg-narrow .time-bar-time { visibility: hidden; }
 .time-bar-label { color: rgba(255,255,255,0.95); font-size: 0.66rem; font-weight: 600; white-space: nowrap; line-height: 1.25; }
 .time-bar-time { color: rgba(255,255,255,0.8); font-size: 0.62rem; font-weight: 400; white-space: nowrap; line-height: 1.25; }
 
@@ -1084,10 +1114,23 @@ a:hover { text-decoration: underline; }
 .tick-row { position: relative; height: 34px; margin-top: 6px; }
 .tick { position: absolute; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; }
 .tick-mark { width: 1px; height: 6px; background: var(--ink-4); margin: 0 auto 3px; }
+/* First and last ticks hang inward so they stay inside the card */
+.tick.tick-first { transform: none; text-align: left; }
+.tick.tick-first .tick-mark { margin-left: 0; }
+.tick.tick-last { transform: translateX(-100%); text-align: right; }
+.tick.tick-last .tick-mark { margin-right: 0; }
+/* Ticks too close to share a row drop to a lower row (layoutTicks()); their mark
+   reaches up to the bar so it is clear which edge they belong to. Labels sit on
+   the card colour so a line passing behind them never runs through the text. */
+.tick-type, .tick-time { position: relative; z-index: 1; background: var(--surface); }
+.tick[data-lane] { padding-top: 9px; }
+.tick[data-lane] .tick-mark { position: absolute; left: 50%; top: var(--up); height: calc(6px - var(--up)); margin: 0; }
+.tick.tick-first[data-lane] .tick-mark { left: 0; }
+.tick.tick-last[data-lane] .tick-mark { left: auto; right: 0; }
 .tick-type { font-size: 0.62rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
 .tick-time { font-size: 0.7rem; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Start-time / activation-time pulldowns, left-aligned under the card title */
+/* Start-time pulldown, left-aligned under the card title */
 .timeline-controls { display: flex; align-items: flex-end; gap: 0.75rem; margin-bottom: 1.25rem; }
 
 /* Inset the whole leg-row/time-bar/tick-row assembly from the card edges so the
@@ -1185,14 +1228,16 @@ a:hover { text-decoration: underline; }
   /* Outing timeline: colour bar without labels, then the times as a list */
   .timeline-controls { flex-wrap: wrap; }
   .timeline-controls > div { flex: 1 1 140px; }
-  .timeline-controls .form-select { width: 100%; font-size: 16px; }
+  .timeline-controls .form-select, .timeline-controls .form-input { width: 100% !important; font-size: 16px; }
   .timeline-track { margin: 0; }
   .leg-row { display: none; }
-  .time-bar { height: 16px; gap: 1px; border-radius: var(--r-sm); }
+  .time-bar { height: 16px; border-radius: var(--r-sm); }
+  .time-bar-seg { border-left-width: 1px; padding: 0; }
   .time-bar-label, .time-bar-time { display: none; }
   .tick-row { height: auto; margin-top: 0.75rem; display: flex; flex-direction: column; }
   .tick { position: static; transform: none; text-align: left; white-space: normal; display: flex; align-items: baseline; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
   .tick:first-child { border-top: 0; }
+  .tick.tick-first, .tick.tick-last { transform: none; text-align: left; }
   .tick-mark, .tick-type { display: none; }
   .tick-time { order: -1; flex: 0 0 5.2rem; font-size: 0.85rem; }
   .tick-full { display: block; font-size: 0.85rem; color: var(--ink-2); }
@@ -1241,7 +1286,7 @@ a:hover { text-decoration: underline; }
       </div>
     </div>
     <?php else: ?>
-    <a href="<?= $public_view ? 'multi_login.php?id=' . (int)$multi_id : 'login.php' ?>" class="btn btn-ghost btn-sm">Login</a>
+    <a href="<?= $public_view ? 'multi_login.php?' . $share_q : 'login.php' ?>" class="btn btn-ghost btn-sm">Login</a>
     <?php endif; ?>
   </div>
 </nav>
@@ -1312,7 +1357,7 @@ a:hover { text-decoration: underline; }
       <div class="save-banner-title">Keep this route for your own planning</div>
       <div class="save-banner-sub"><strong>No signup required.</strong> Just sign in with your <strong>SOTA login</strong> (SOTA SSO). The summits, trail research and maps come along.</div>
     </div>
-    <a class="btn btn-primary" href="multi_add_to_dashboard.php?id=<?= (int)$multi_id ?>">Save this route</a>
+    <a class="btn btn-primary" href="multi_add_to_dashboard.php?<?= htmlspecialchars($share_q) ?>">Save this route</a>
   </div>
   <?php endif; ?>
 
@@ -1320,7 +1365,7 @@ a:hover { text-decoration: underline; }
   <div class="stat-grid-4">
     <div class="stat-cell">
       <div class="stat-cell-label">Points</div>
-      <div class="stat-cell-val"><?= $total_points_sum ?: '—' ?></div>
+      <div class="stat-cell-val"><?= $total_points_sum ?: '—' ?><?php if ($total_bonus_sum): ?><span class="bonus-badge" title="+<?= $total_bonus_sum ?> winter bonus points from the summits on this route that are in their winter season now. Exact dates are set by each summit's SOTA association.">+<?= $total_bonus_sum ?></span><?php endif; ?></div>
       <div class="stat-cell-sub"><?= count($stops) ?> summit<?= count($stops) !== 1 ? 's' : '' ?></div>
     </div>
     <div class="stat-cell">
@@ -1357,7 +1402,23 @@ a:hover { text-decoration: underline; }
 
   <!-- Tiles: reorder (drag or arrows) / remove -->
   <div class="card">
-    <div class="card-title">Route Order<?php if (!$public_view): ?> <span id="reorder-hint" style="font-weight:400; color:var(--ink-3); font-size:0.78rem;">(drag tiles to reorder)</span><?php endif; ?></div>
+    <div class="card-title" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem 1rem;">
+      <span>Route Order<?php if (!$public_view): ?> <span id="reorder-hint" style="font-weight:400; color:var(--ink-3); font-size:0.78rem;">(drag tiles to reorder)</span><?php endif; ?></span>
+      <?php if (!$public_view && $stops):
+          // One time for every summit; picking it replaces times changed on a tile. "Varies" while tiles differ, so any choice applies.
+          $act_opts = array_unique(array_merge([10, 15, 20, 30, 45, 60, 90, 120, 180, 240], [$activation_time_min]));
+          sort($act_opts);
+          $act_mixed = (bool)array_filter($stops, fn($s) => (int)$s['act_min'] !== (int)$activation_time_min); ?>
+        <label class="act-all">On the air at each summit
+          <select class="form-select" onchange="setActAll(this)" title="Sets the time on the air at every summit, replacing times changed on a tile">
+            <?php if ($act_mixed): ?><option value="" selected disabled>Varies</option><?php endif; ?>
+            <?php foreach ($act_opts as $opt): ?>
+              <option value="<?= $opt ?>"<?= !$act_mixed && $opt == $activation_time_min ? ' selected' : '' ?>><?= $opt ?> min</option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+      <?php endif; ?>
+    </div>
     <?php foreach ($alt_suggestions as $si => $sg): ?>
     <div class="alt-suggest">
       <div class="alt-suggest-text"><?php if (($sg['mode'] ?? '') === 'return'): ?>
@@ -1475,10 +1536,11 @@ a:hover { text-decoration: underline; }
           <div class="tile-order"<?= $public_view ? '' : ' title="Drag to reorder" style="cursor:grab"' ?>><?= $i + 1 ?></div>
           <div style="display:flex; align-items:center; gap:6px;">
             <?php if (!$public_view && !$stop['is_drive_up'] && !$stop['has_trailhead']): ?>
-              <a href="trail_research.php?id=<?= $stop['id'] ?>&group=<?= $current_group['id'] ?>" class="tile-warn" title="No starting point saved for <?= htmlspecialchars(addslashes($stop['name'])) ?>. Directions fall back to the summit's peak location. Add a starting point in Trail Research.">!</a>
+              <?php // Opens the summit page, which finds routes (or shows the ones found) when the summit has no track yet ?>
+              <a href="<?= htmlspecialchars(summitUrl($stop['ref'], (int)$current_group['id'], 'discover=1#dr-panel')) ?>" class="tile-warn" target="_blank" rel="noopener" draggable="false" title="No starting point saved for <?= htmlspecialchars($stop['name']) ?>. Directions fall back to the summit's peak location. Open the summit page to find routes and set a starting point.">!</a>
             <?php endif; ?>
-            <?php // Members open their own summit page; read-only viewers get the public /s/ page.
-              $open_href = $public_view ? 's/' . shareMakeSlug($stop['ref']) : 'summit_detail.php?id=' . (int)$stop['id'] . '&group=' . (int)$current_group['id']; ?>
+            <?php // Members open their own summit page; read-only viewers get the public page (summit_route.php decides).
+              $open_href = summitUrl($stop['ref'], $public_view ? null : (int)$current_group['id']); ?>
             <a href="<?= htmlspecialchars($open_href) ?>" class="tile-open" target="_blank" rel="noopener" title="Open <?= htmlspecialchars($stop['name']) ?> in a new tab" aria-label="Open <?= htmlspecialchars($stop['name']) ?> in a new tab" draggable="false"><?= $OPEN_SVG ?></a>
             <?php if (!$public_view): ?><div class="tile-drag-handle" title="Drag to reorder" onmousedown="this.closest('.tile').draggable = true">⠿</div><?php endif; ?>
           </div>
@@ -1486,7 +1548,7 @@ a:hover { text-decoration: underline; }
         <div class="tile-name"><?= htmlspecialchars($stop['name']) ?></div>
         <div class="tile-ref"><?= htmlspecialchars($stop['ref']) ?></div>
         <div class="tile-stats">
-          <div><span class="lbl">Points:</span> <?= $stop['points'] ?><?php if ($stop['difficulty']): ?> · <span class="badge badge-<?= htmlspecialchars($stop['difficulty']) ?>"><?= ucwords(str_replace('-', ' ', $stop['difficulty'])) ?></span><?php endif; ?></div>
+          <div><span class="lbl">Points:</span> <?= $stop['points'] ?><?php if ($stop['bonus']): ?><span class="bonus-badge" title="<?= htmlspecialchars($stop['bonus_tip']) ?>">+<?= $stop['bonus'] ?></span><?php endif; ?><?php if ($stop['difficulty']): ?> · <span class="badge badge-<?= htmlspecialchars($stop['difficulty']) ?>"><?= ucwords(str_replace('-', ' ', $stop['difficulty'])) ?></span><?php endif; ?></div>
           <div><span class="lbl">Travel here:</span> <?= $on_foot ? '-' : ($leg_times[$i] ? formatTime($leg_times[$i]) : '—') ?></div>
           <div><span class="lbl">Hike:</span> <?= $alt_ret ? 'On the way down' : ($stop['up_min'] ? formatTime($stop['up_min']) : ($stop['is_drive_up'] ? 'Drive up' : '—')) ?><?= (($stop['alt']['method'] ?? '') === 'estimate') ? ' <span title="No trail track passes through this start point, so this is a straight-line estimate." style="color:var(--orange); font-weight:600;">(est.)</span>' : '' ?><?= (($stop['alt']['method'] ?? '') === 'brouter') ? ' <span title="Timed from a walkable route found on OpenStreetMap trails by BRouter. Climb figures from map data can run low, so treat it as an estimate." style="color:var(--orange); font-weight:600;">(est.)</span>' : '' ?><?= (($stop['alt']['method'] ?? '') === 'merged') ? ' <span title="Follows recorded GPX tracks where they exist and map trails (BRouter) between them. Timed from that path, so treat it as an estimate." style="color:var(--orange); font-weight:600;">(est.)</span>' : '' ?><?= (($stop['alt']['method'] ?? '') === 'tracks') ? ' <span title="No complete trail was found on the map, so this follows recorded GPX tracks from this route that join up. Timed from that path, so treat it as an estimate." style="color:var(--orange); font-weight:600;">(from tracks)</span>' : '' ?></div>
           <div class="act-stat" id="act-<?= $i ?>"><span class="lbl">On the air:</span> <span class="act-val"><?= (int)$stop['act_min'] ?> min<?= $stop['act_custom'] ? ' <span class="act-custom" title="Set for this summit; the rest use the route default">custom</span>' : '' ?></span><?php if (!$public_view): ?> <button type="button" class="act-edit" title="Change the time on the air at this summit" aria-label="Edit time on the air" onclick="editActTime(<?= $i ?>)"><?= $EDIT_SVG ?></button><?php endif; ?></div>
@@ -1643,20 +1705,9 @@ a:hover { text-decoration: underline; }
     </div>
     <div class="timeline-controls">
       <div>
-        <label class="form-label" for="start_time_select">Start time</label>
-        <select class="form-select" id="start_time_select" onchange="updateStartTime()">
-          <?php for ($h = 0; $h < 24; $h++): $val = $h * 60; ?>
-            <option value="<?= $val ?>"<?= $val === $DEFAULT_START_MIN ? ' selected' : '' ?>><?= date('g:i A', mktime($h, 0, 0)) ?></option>
-          <?php endfor; ?>
-        </select>
-      </div>
-      <div>
-        <label class="form-label" for="activation_time_select">Activation time / summit</label>
-        <select class="form-select" id="activation_time_select" onchange="changeActivationTime(this.value)">
-          <?php foreach ([15, 20, 30, 45, 60, 90, 120] as $opt): ?>
-            <option value="<?= $opt ?>"<?= $activation_time_min == $opt ? ' selected' : '' ?>><?= $opt ?> min</option>
-          <?php endforeach; ?>
-        </select>
+        <label class="form-label" for="start_time_input">Start time</label>
+        <?php // Any time (Chris, 2026-12-30): the browser's own time field, a spin wheel on iPhone, typed hour and minute on a Mac ?>
+        <input type="time" class="form-input" id="start_time_input" style="width:auto;" step="300" value="<?= sprintf('%02d:%02d', intdiv($DEFAULT_START_MIN, 60), $DEFAULT_START_MIN % 60) ?>" oninput="updateStartTime()">
       </div>
     </div>
     <?php if (!empty($segments)): ?>
@@ -1676,15 +1727,15 @@ a:hover { text-decoration: underline; }
           if ($seg['stop'] !== null) $data_attrs .= ' data-stop="' . (int)$seg['stop'] . '"';
           if ($seg['type'] === 'radio') $data_attrs .= ' data-radio="1"';
       ?>
-        <div class="time-bar-seg"<?= $data_attrs ?> style="flex:<?= max(1, $seg['minutes']) ?>; background:<?= $bg ?>;" title="<?= htmlspecialchars($seg['label']) ?>: <?= formatTime($seg['minutes']) ?>">
+        <div class="time-bar-seg"<?= $data_attrs ?> style="left:<?= $seg['pct_start'] ?>%; width:<?= $seg['pct_w'] ?>%; background:<?= $bg ?>;" title="<?= htmlspecialchars($seg['label']) ?>: <?= formatTime($seg['minutes']) ?>">
           <span class="time-bar-label"><?= htmlspecialchars($seg['label']) ?></span>
           <span class="time-bar-time"><?= formatTime($seg['minutes']) ?></span>
         </div>
       <?php endforeach; ?>
     </div>
     <div class="tick-row">
-      <?php foreach ($milestones as $m): ?>
-        <div class="tick" style="left:<?= $m['pct'] ?>%" title="<?= htmlspecialchars($m['full']) ?>">
+      <?php foreach ($milestones as $mi => $m): ?>
+        <div class="tick<?= $mi === 0 ? ' tick-first' : ($mi === count($milestones) - 1 ? ' tick-last' : '') ?>" style="left:<?= $m['pct'] ?>%" title="<?= htmlspecialchars($m['full']) ?>">
           <div class="tick-mark"></div>
           <div class="tick-type"><?= htmlspecialchars($m['short']) ?></div>
           <div class="tick-time" data-elapsed-min="<?= $m['min'] ?>"><?= htmlspecialchars(multi_clock_label($DEFAULT_START_MIN + $m['min'])) ?></div>
@@ -1773,7 +1824,7 @@ a:hover { text-decoration: underline; }
 
   <?php if ($public_view): ?>
   <div style="text-align:center; margin-top:1.5rem;">
-    <a class="btn btn-primary" href="multi_add_to_dashboard.php?id=<?= (int)$multi_id ?>">Save this route</a>
+    <a class="btn btn-primary" href="multi_add_to_dashboard.php?<?= htmlspecialchars($share_q) ?>">Save this route</a>
     <div style="margin-top:0.5rem; font-size:0.82rem; color:var(--ink-2);"><strong>No signup required.</strong> Uses your SOTA login (SOTA SSO).</div>
   </div>
   <?php endif; ?>
@@ -1806,7 +1857,9 @@ let activeBase = 'street';
 
 // Cross-highlight state, populated as the map builds its layers
 let legLayers = {};      // legKey -> { layer: L.Polyline, color }
-let stopMarkerEls = {};  // 0-based stop index -> the marker's DOM element
+let stopMarkers = {};    // 0-based stop index -> the summit's L.Marker
+// The icon only exists once the map has a view, so look it up when needed
+function stopMarkerEl(m) { const e = m && m.getElement(); return e ? e.querySelector('div') : null; }
 let azLayers = {};       // 0-based stop index -> L.Polygon (activation zone)
 let stopTrails = {};     // 0-based stop index -> L.Polyline (GPX trail), if any
 let hoverActive = false;
@@ -1828,15 +1881,24 @@ function applyHighlight(legKeys, stopIndexes, azStop) {
         // Hovering a stop lights up all of that stop's hike legs; hovering one hike leg lights up just that leg
         const match = legKeys.includes(k) || (az === null && !hikeKeyMode && l.kind === 'hike' && l.stop != null && stopIndexes.includes(l.stop));
         if (match) {
-            l.layer.setStyle({ weight: 7, opacity: 1 });
+            l.layer.setStyle({ weight: 5, opacity: 1 });
             l.layer.bringToFront();
         } else {
-            l.layer.setStyle({ weight: 4, opacity: 0.2 });
+            l.layer.setStyle({ weight: 3, opacity: 0.2 });
         }
+        legFlow(l, match);
+        l.arrowOpacity = match ? 1 : 0.15;
+        (l.arrows || []).forEach(a => a.setOpacity(l.arrowOpacity));
     });
-    Object.entries(stopMarkerEls).forEach(([idx, el]) => {
-        if (el) el.classList.toggle('marker-hl', stopIndexes.includes(parseInt(idx, 10)));
+    // A summit visited twice has one marker for both stops: it lights up if either stop matches
+    const markerHl = new Map();
+    Object.entries(stopMarkers).forEach(([idx, m]) => {
+        const el = stopMarkerEl(m), i = parseInt(idx, 10);
+        if (!el) return;
+        const cur = markerHl.get(el) || [false, false];
+        markerHl.set(el, [cur[0] || stopIndexes.includes(i), cur[1] || (az !== null && i === az)]);
     });
+    markerHl.forEach((v, el) => { el.classList.toggle('marker-hl', v[0]); el.classList.toggle('marker-az', v[1]); });
     Object.entries(stopTrails).forEach(([idx, layer]) => {
         if (az === null && stopIndexes.includes(parseInt(idx, 10))) {
             layer.setStyle({ weight: 6, opacity: 1 });
@@ -1876,8 +1938,13 @@ function applyHighlight(legKeys, stopIndexes, azStop) {
 function clearHighlight() {
     if (!hoverActive) return;
     hoverActive = false;
-    Object.values(legLayers).forEach(l => l.layer.setStyle({ color: l.color, weight: 4, opacity: 0.85 }));
-    Object.values(stopMarkerEls).forEach(el => { if (el) el.classList.remove('marker-hl'); });
+    Object.values(legLayers).forEach(l => {
+        l.layer.setStyle({ color: l.color, weight: 3, opacity: 0.85 });
+        legFlow(l, false);
+        l.arrowOpacity = 1;
+        (l.arrows || []).forEach(a => a.setOpacity(1));
+    });
+    Object.values(stopMarkers).forEach(m => { const el = stopMarkerEl(m); if (el) el.classList.remove('marker-hl', 'marker-az'); });
     Object.values(stopTrails).forEach(l => l.setStyle({ weight: 3, opacity: 0.85 }));
     Object.values(azLayers).forEach(l => l.setStyle({ weight: 2, opacity: 1, fillOpacity: 0.15, dashArray: '5,4' }));
     document.querySelectorAll('.hl-active, .hl-dim').forEach(el => el.classList.remove('hl-active', 'hl-dim'));
@@ -1907,13 +1974,7 @@ function switchBase(name) {
     });
 }
 
-function changeActivationTime(val) {
-    const url = new URL(window.location);
-    url.searchParams.set('activation_time', val);
-    window.location = url.toString();
-}
-
-// ── Start-time pulldown: purely a display offset (doesn't affect any stored
+// ── Start time: purely a display offset (doesn't affect any stored
 // data), so it recomputes clock times in place via JS instead of reloading.
 // Remembered per-browser in localStorage so it sticks across visits.
 const START_TIME_STORAGE_KEY = 'multiActivateStartTimeMin';
@@ -1930,15 +1991,53 @@ function formatClockFromMinutes(min) {
 }
 
 function updateStartTime() {
-    const sel = document.getElementById('start_time_select');
-    if (!sel) return;
-    const startMin = parseInt(sel.value, 10);
+    const inp = document.getElementById('start_time_input');
+    const hm = inp && /^(\d{1,2}):(\d{2})/.exec(inp.value);
+    if (!hm) return;   // field cleared or half typed: keep the times shown
+    const startMin = parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10);
     try { localStorage.setItem(START_TIME_STORAGE_KEY, startMin); } catch (e) {}
     document.querySelectorAll('[data-elapsed-min]').forEach(el => {
         const elapsed = parseInt(el.getAttribute('data-elapsed-min'), 10);
         el.textContent = formatClockFromMinutes(startMin + elapsed);
     });
+    layoutTicks();
 }
+
+// Time ticks that would overlap their neighbour move down to the first row where
+// they fit, so close times (a short drive, a quick hike) stay readable.
+function layoutTicks() {
+    // A block too narrow for its words shows only its colour (the name stays in its tooltip),
+    // and a summit name wider than its line shrinks to just its number
+    document.querySelectorAll('.time-bar-seg').forEach(seg => {
+        seg.classList.remove('seg-narrow');
+        if (seg.scrollWidth > seg.clientWidth + 1) seg.classList.add('seg-narrow');
+    });
+    document.querySelectorAll('.leg-span-label').forEach(lab => {
+        if (!lab.dataset.full) lab.dataset.full = lab.textContent;
+        lab.textContent = lab.dataset.full;
+        if (lab.offsetWidth > lab.parentElement.offsetWidth) { lab.textContent = lab.dataset.full.split(' ')[0]; lab.title = lab.dataset.full; }
+    });
+    const row = document.querySelector('.tick-row');
+    if (!row) return;
+    const ticks = Array.from(row.querySelectorAll('.tick'));
+    ticks.forEach(t => { t.style.top = ''; t.removeAttribute('data-lane'); t.style.removeProperty('--up'); });
+    row.style.height = '';
+    if (!ticks.length || getComputedStyle(ticks[0]).position !== 'absolute') return;  // phone list layout
+    const LANE = 36, GAP = 8, ends = [];
+    ticks.forEach(t => {
+        const r = t.getBoundingClientRect();
+        let lane = ends.findIndex(e => r.left >= e + GAP);
+        if (lane < 0) { lane = ends.length; ends.push(0); }
+        ends[lane] = r.right;
+        if (lane > 0) {
+            t.style.top = (lane * LANE) + 'px';
+            t.setAttribute('data-lane', lane);
+            t.style.setProperty('--up', (-lane * LANE) + 'px');
+        }
+    });
+    if (ends.length > 1) row.style.height = (ends.length * LANE + 9) + 'px';
+}
+window.addEventListener('resize', layoutTicks);
 
 // Builds the offline-PDF link with the same start time currently shown on
 // screen (localStorage, since the server never stores it, see above).
@@ -1977,11 +2076,11 @@ function downloadMultiPdf(withDirections) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    const sel = document.getElementById('start_time_select');
-    if (!sel) return;
+    const inp = document.getElementById('start_time_input');
+    if (!inp) return;
     try {
-        const saved = localStorage.getItem(START_TIME_STORAGE_KEY);
-        if (saved !== null && sel.querySelector('option[value="' + saved + '"]')) sel.value = saved;
+        const saved = parseInt(localStorage.getItem(START_TIME_STORAGE_KEY), 10);
+        if (saved >= 0 && saved < 1440) inp.value = String(Math.floor(saved / 60)).padStart(2, '0') + ':' + String(saved % 60).padStart(2, '0');
     } catch (e) {}
     updateStartTime();
 });
@@ -2128,12 +2227,12 @@ async function loadLegRoutes(map) {
         const driven = leg.geom;
         const coords = driven && driven.length > 1 ? driven : [leg.from, leg.to];
         const poly = L.polyline(coords, {
-            color: leg.color, weight: 4, opacity: 0.85,
+            color: leg.color, weight: 3, opacity: 0.85,
             dashArray: driven ? null : '6 6'
         }).addTo(map).bindTooltip(leg.label);
         poly.on('mouseover', () => highlightLeg(leg.key));
         poly.on('mouseout', clearHighlight);
-        legLayers[leg.key] = { layer: poly, color: leg.color, base: thinPath(coords, 600), kind: 'drive', stop: null };
+        legLayers[leg.key] = { layer: poly, line: poly, flow: [[poly, false]], color: leg.color, base: thinPath(coords, 600), kind: 'drive', stop: null };
     });
 }
 
@@ -2213,9 +2312,10 @@ function drawHikes(map, bounds) {
         if (!raw) return;
         const base = thinPath(raw, 500);
         const dotted = !!h.dotted;
-        const mainPoly = L.polyline(base, { color: h.color, weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round', dashArray: dotted ? '1 8' : null })
+        const mainPoly = L.polyline(base, { color: h.color, weight: 3, opacity: 0.9, lineCap: 'round', lineJoin: 'round', dashArray: dotted ? '1 8' : null })
             .addTo(map).bindTooltip(h.label + (h.note ? ' (' + h.note + ')' : ''));
         let poly = mainPoly;
+        const flow = [[mainPoly, dotted]];
         // Stretches that follow a recorded GPX track are drawn solid over the dotted estimate
         if (raw.proven && base.length === raw.length && raw.proven.length === raw.length) {
             const fl = raw.proven, runs = [];
@@ -2226,10 +2326,11 @@ function drawHikes(map, bounds) {
             }
             if (runs.length) {
                 const cut = ll => runs.map(r => ll.slice(r[0], r[1] + 1));
-                const solid = L.polyline(cut(base), { color: h.color, weight: 4, opacity: 0.9, lineCap: 'round', lineJoin: 'round' })
+                const solid = L.polyline(cut(base), { color: h.color, weight: 3, opacity: 0.9, lineCap: 'round', lineJoin: 'round' })
                     .addTo(map).bindTooltip(h.label + ' (recorded GPX track)');
                 solid.on('mouseover', () => highlightLeg(h.key));
                 solid.on('mouseout', clearHighlight);
+                flow.push([solid, false]);
                 poly = {
                     setStyle: s => { mainPoly.setStyle(s); solid.setStyle(s); },
                     setLatLngs: ll => { mainPoly.setLatLngs(ll); solid.setLatLngs(cut(ll)); },
@@ -2239,14 +2340,14 @@ function drawHikes(map, bounds) {
         }
         mainPoly.on('mouseover', () => highlightLeg(h.key));
         mainPoly.on('mouseout', clearHighlight);
-        legLayers[h.key] = { layer: poly, color: h.color, base: base, kind: 'hike', stop: h.stop };
+        legLayers[h.key] = { layer: poly, line: mainPoly, flow: flow, color: h.color, base: base, kind: 'hike', stop: h.stop };
         base.forEach(function(p) { bounds.push(p); });
     });
 }
 
 // Which paths run along the same ground? Wherever two or more run together (even for only part of
 // their length, and even in opposite directions), each gets its own lane, lines touching side by side.
-const LANE_PX = 4.5, LANE_NEAR_M = 30, LANE_CELL_M = 40;
+const LANE_PX = 3.5, LANE_NEAR_M = 30, LANE_CELL_M = 40;
 function toMeters(p) { return [p[1] * Math.cos(p[0] * Math.PI / 180) * 111320, p[0] * 110540]; }
 function nearestDense(grid, x, y) {
     const cx = Math.floor(x / LANE_CELL_M), cy = Math.floor(y / LANE_CELL_M);
@@ -2284,6 +2385,49 @@ function applyOffsets() {
         if (l.lanes && l.base) l.layer.setLatLngs(offsetLatLngs(l.base, l.lanes, l.sign));
     });
 }
+// Small arrowheads along every path show which way it is walked or driven. Spaced on screen and only drawn in view
+// (zoomed in, a long drive would need thousands), so redone after each pan or zoom.
+const ARROW_SPACING_PX = 110;
+function placeArrows(l) {
+    (l.arrows || []).forEach(a => a.remove());
+    l.arrows = [];
+    const pts = l.line.getLatLngs().map(ll => mapInstance.latLngToLayerPoint(ll));
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += pts[i].distanceTo(pts[i - 1]);
+    if (total < 30) return;
+    let want = Math.min(ARROW_SPACING_PX / 2, total / 2), run = 0;
+    const view = mapInstance.getPixelBounds().pad(0.2), origin = mapInstance.getPixelOrigin();
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], seg = a.distanceTo(b);
+        while (seg && run + seg >= want) {
+            const t = (want - run) / seg;
+            const at = L.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            want += ARROW_SPACING_PX;
+            if (!view.contains(at.add(origin))) continue;
+            const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+            const icon = L.divIcon({ className: '', iconSize: [12, 12], iconAnchor: [6, 6],
+                html: '<svg width="12" height="12" viewBox="0 0 12 12" style="display:block; transform:rotate(' + ang.toFixed(0) + 'deg)">'
+                    + '<path d="M3.5 2.5 L8.5 6 L3.5 9.5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+                    + '<path d="M3.5 2.5 L8.5 6 L3.5 9.5" fill="none" stroke="' + l.color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' });
+            l.arrows.push(L.marker(mapInstance.layerPointToLatLng(at), { icon: icon, interactive: false, keyboard: false, pane: 'legArrows',
+                opacity: l.arrowOpacity ?? 1 }).addTo(mapInstance));
+        }
+        run += seg;
+    }
+}
+function placeAllArrows() {
+    Object.values(legLayers).forEach(function(l) { if (l.line) placeArrows(l); });
+}
+// Only the full path moves (as even dashes, whatever its resting style); any copy drawn over parts of it is hidden meanwhile
+function legFlow(l, on) {
+    (l.flow || []).forEach(function(f, i) {
+        const el = f[0].getElement && f[0].getElement();
+        if (!el) return;
+        el.classList.toggle(i === 0 ? 'leg-flow' : 'leg-flow-hide', on);
+        el.classList.toggle('dotted', on && f[1] && l.flow.length === 1);
+    });
+}
+
 function arrangeOffsets() {
     const keys = Array.from(document.querySelectorAll('.time-bar-seg[data-leg-key]')).map(el => el.getAttribute('data-leg-key'))
         .filter(k => legLayers[k] && legLayers[k].base && legLayers[k].base.length > 1);
@@ -2344,6 +2488,10 @@ async function initMap() {
     if (!el) return;
     const map = L.map('multi-map', { zoomControl: true });
     mapInstance = map;
+    // Direction arrows sit above the lines but below the summit markers, and never catch the mouse
+    map.createPane('legArrows');
+    map.getPane('legArrows').style.zIndex = 450;
+    map.getPane('legArrows').style.pointerEvents = 'none';
     baseLayers = {
         street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19 }),
         topo:   L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',   { attribution: '© <a href="https://opentopomap.org">OpenTopoMap</a>',      maxZoom: 17 }),
@@ -2384,9 +2532,7 @@ async function initMap() {
         const tooltip = (multi ? 'Visited as #' + orders.join(' and #') : '#' + first.order) + ' ' + first.name + ' (' + first.ref + ')';
         const markerPos = [first.summit_lat, first.summit_lng];
         const marker = L.marker(markerPos, { icon: icon }).addTo(map).bindTooltip(tooltip);
-        const el = marker.getElement();
-        const iconEl = el ? el.querySelector('div') : null;
-        orders.forEach(o => { stopMarkerEls[o - 1] = iconEl; });
+        orders.forEach(o => { stopMarkers[o - 1] = marker; });
         marker.on('mouseover', () => highlightStop(orders[0] - 1));
         marker.on('mouseout', clearHighlight);
     });
@@ -2461,6 +2607,8 @@ async function initMap() {
     // dashed straight line per leg if Google has no road line for that leg.
     await loadLegRoutes(map);
     try { arrangeOffsets(); } catch (e) { /* the lines just stay where they are */ }
+    placeAllArrows();
+    map.on('moveend', placeAllArrows);
 
     const overlay = document.getElementById('map-loading-overlay');
     if (overlay) {
@@ -2875,6 +3023,19 @@ function setExit(i, which) {
     const s = MAP_STOPS[i];
     if (!s) return;
     legPost({ action: 'exit', summit_id: s.id, exit: which });
+}
+// Route pulldown: every summit gets this time (tile times are cleared); the reload carries it so the page saves it as the route's time
+function setActAll(sel) {
+    sel.disabled = true;
+    fetch('multi_leg_save.php', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ action: 'act_all', multi_id: MULTI_ID, minutes: sel.value }) })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.ok) { sel.disabled = false; alert(d.error || 'Could not save that change.'); return; }
+            const url = new URL(window.location);
+            url.searchParams.set('activation_time', d.minutes);
+            window.location = url.toString();
+        })
+        .catch(() => { sel.disabled = false; alert('Could not save that change. Check your connection and try again.'); });
 }
 function setActTime(i, minutes) {
     const s = MAP_STOPS[i];

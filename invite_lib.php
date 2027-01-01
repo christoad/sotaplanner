@@ -16,23 +16,32 @@
  * before this ships still count as old links).
  */
 
-/** New random token (32 hex characters). */
+/** New invite token: 8 lowercase letters and digits, same as routes (Chris, 2026-12-17: long links broke when pasted). Invites from before keep their 32 hex token. */
 function invite_new_token() {
-    return bin2hex(random_bytes(16));
+    return multi_new_token();
 }
 
-/** The invite's token, created on first use for older rows. Null if the column is missing. */
-function invite_token($db, $pa_id) {
+/** New route token: 8 lowercase letters and digits (36^8, about 2.8 trillion). Routes are not sensitive, so short links win. */
+function multi_new_token() {
+    $abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    $t = '';
+    for ($i = 0; $i < 8; $i++) $t .= $abc[random_int(0, 35)];
+    return $t;
+}
+
+/** The invite's (or, with $table = 'multi_activations', the route's) token, created on first use for older rows. Null if the column is missing. */
+function invite_token($db, $pa_id, $table = 'planned_activations') {
+    $table = $table === 'multi_activations' ? 'multi_activations' : 'planned_activations';
     try {
-        $st = $db->prepare("SELECT share_token FROM planned_activations WHERE id = ?");
+        $st = $db->prepare("SELECT share_token FROM $table WHERE id = ?");
         $st->execute([(int)$pa_id]);
         $tok = $st->fetchColumn();
         if ($tok === false) return null;           // no such invite
         if ($tok) return $tok;
         for ($i = 0; $i < 3; $i++) {
-            $tok = invite_new_token();
+            $tok = multi_new_token();
             try {
-                $up = $db->prepare("UPDATE planned_activations SET share_token = ? WHERE id = ? AND share_token IS NULL");
+                $up = $db->prepare("UPDATE $table SET share_token = ? WHERE id = ? AND share_token IS NULL");
                 $up->execute([$tok, (int)$pa_id]);
                 if ($up->rowCount() === 1) return $tok;
                 // Someone else set it at the same moment: read theirs
@@ -52,11 +61,10 @@ function invite_site_base() {
     return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'sotaplanner.com') . $dir;
 }
 
-/** Full public invite URL. $peak_slug is cosmetic (shows the summit in the link). */
-function invite_url($db, $pa_id, $peak_slug = '') {
+/** Full public invite URL (kept short on purpose: no summit name in it). */
+function invite_url($db, $pa_id) {
     $tok = invite_token($db, $pa_id);
     $q = $tok ? 't=' . $tok : 'id=' . (int)$pa_id;
-    if ($peak_slug !== '') $q .= '&peak=' . rawurlencode($peak_slug);
     return invite_site_base() . '/activation_invite.php?' . $q;
 }
 
@@ -74,7 +82,7 @@ function invite_ics_href($db, $pa_id) {
 function invite_resolve($db, $page = 'activation_invite.php') {
     $t = isset($_GET['t']) ? strtolower(trim((string)$_GET['t'])) : '';
     if ($t !== '') {
-        if (!preg_match('/^[0-9a-f]{32}$/', $t)) return ['error' => 'not_found'];
+        if (!preg_match('/^([a-z0-9]{8}|[0-9a-f]{32})$/', $t)) return ['error' => 'not_found'];
         try {
             $st = $db->prepare("SELECT id FROM planned_activations WHERE share_token = ?");
             $st->execute([$t]);
@@ -118,13 +126,55 @@ function invite_resolve($db, $page = 'activation_invite.php') {
     return ['error' => 'replaced'];
 }
 
-/** Simple page for an invite that cannot be opened. */
+/*
+ * Multi-Activate share links (2026-12-12), same scheme as invites: multi_activate.php?t=<token>.
+ * Routes saved before this have legacy_id_link = 1 and their ?id= link keeps opening for anyone.
+ * Newer routes open by ?id= only for their dashboard's members (and Admin Mode).
+ * Columns added by db_migrate_multi_token.php; until it runs, every route behaves as an old one.
+ */
+
+/** Query string that opens a route: 't=<token>', or 'id=N' if tokens are not available yet. */
+function multi_share_query($db, $multi_id) {
+    $tok = invite_token($db, $multi_id, 'multi_activations');
+    return $tok ? 't=' . $tok : 'id=' . (int)$multi_id;
+}
+
+/** Call right after inserting a route: its number alone will not open it for guests. */
+function multi_share_mark_new($db, $multi_id) {
+    try {
+        $db->prepare("UPDATE multi_activations SET legacy_id_link = 0 WHERE id = ?")->execute([(int)$multi_id]);
+    } catch (PDOException $e) { /* column not created yet */ }
+}
+
+/** The multi_activations row this request may open from ?t= or ?id=, or null. Needs the session started. */
+function multi_share_resolve($db) {
+    $t = strtolower(trim((string)($_GET['t'] ?? '')));
+    if ($t !== '') {
+        if (!preg_match('/^[0-9a-z]{8}$/', $t)) return null;
+        try {
+            $st = $db->prepare("SELECT * FROM multi_activations WHERE share_token = ?");
+            $st->execute([$t]);
+        } catch (PDOException $e) { return null; }
+        return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    $st = $db->prepare("SELECT * FROM multi_activations WHERE id = ?");
+    $st->execute([(int)($_GET['id'] ?? 0)]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row) return null;
+    if ((int)($row['legacy_id_link'] ?? 1) === 1) return $row;
+    return userCanAccessSummit($db, ['planning_group_id' => $row['planning_group_id']]) ? $row : null;
+}
+
+/** Simple page for an invite (or, with $kind 'route', a Multi-Activate route) that cannot be opened. */
 function invite_error_page($kind) {
     http_response_code(404);
-    $title = $kind === 'replaced' ? 'This invite link has been replaced' : 'Invitation not found';
-    $msg = $kind === 'replaced'
-        ? 'Invitation pages now use private links. Ask the person who invited you for the new link.'
-        : 'This invitation does not exist or has been removed. Check the link with the person who sent it.';
+    $pages = [
+        'replaced'  => ['This invite link has been replaced', 'Invitation pages now use private links. Ask the person who invited you for the new link.'],
+        'not_found' => ['Invitation not found', 'This invitation does not exist or has been removed. Check the link with the person who sent it.'],
+        // Usually a link copied from a member's address bar: new routes open by number only for their dashboard
+        'route'     => ['This route can\'t be opened', 'It may have been removed, or this link only works for the route\'s own dashboard. Ask the person who shared it to send the link from the Share Link button on the route page.'],
+    ];
+    [$title, $msg] = $pages[$kind] ?? $pages['not_found'];
     ?><!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?= htmlspecialchars($title) ?> | SOTAplanner</title>

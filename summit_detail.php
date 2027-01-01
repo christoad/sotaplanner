@@ -13,6 +13,12 @@ require_once 'gpx_edit_lib.php';
 require_once 'invite_lib.php';
 require_once 'discovered_routes_lib.php';   // Discovered routes panel (Admin Mode Discovery mode until launch)
 session_start();
+// Signed out at an old address (summit_detail.php?id=N): the summit's public page instead of the login page
+if (!getCurrentCallsign() && isset($_GET['id']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $_st = getDbConnection()->prepare("SELECT sota_ref FROM summits WHERE id = ?");
+    $_st->execute([(int)$_GET['id']]);
+    if ($_r = $_st->fetchColumn()) { header('Location: ' . summitUrl($_r)); exit; }
+}
 requireLogin();
 
 $db = getDbConnection();
@@ -33,7 +39,7 @@ if (isset($_GET['group'])) {
 session_write_close();
 
 if (!isset($_GET['id'])) {
-    header('Location: index.php');
+    header('Location: ' . appBasePath() . 'index.php');
     exit;
 }
 
@@ -45,10 +51,27 @@ $error = '';
 $current_group = getCurrentPlanningGroup($db);
 $user_units = getUserUnits($db);
 
+// The summit's designator, for its address /summits/W6/SD-459 (summitUrl() in config.php)
+$_addr = $db->prepare("SELECT sota_ref, planning_group_id FROM summits WHERE id = ?");
+$_addr->execute([$summit_id]);
+$_addr = $_addr->fetch(PDO::FETCH_ASSOC) ?: null;
+$summit_ref = (string)($_addr['sota_ref'] ?? '');
+
+// A page view at the old address (summit_detail.php?id=N) forwards to /summits/W6/SD-459. Form posts and the
+// page's own background requests stay here. Someone who cannot open this dashboard gets their own copy or the public page.
+if (!defined('SUMMIT_VIA_ROUTE') && $summit_ref !== '' && $_SERVER['REQUEST_METHOD'] === 'GET'
+    && !array_intersect_key($_GET, ['track_routes' => 1, 'track_points' => 1, 'track_download' => 1])) {
+    $_q = $_GET;
+    unset($_q['id'], $_q['group']);
+    $_gid = userCanAccessSummit($db, $_addr) ? (int)$_addr['planning_group_id'] : null;
+    header('Location: ' . summitUrl($summit_ref, $_gid, http_build_query($_q)));
+    exit;
+}
+
 // Only people on this summit's dashboard (or Admin Mode) may open it. This runs before every
 // save/delete handler below, which act on the summit id alone.
 if (!userCanAccessSummit($db, $summit_id)) {
-    header('Location: index.php');
+    header('Location: ' . appBasePath() . 'index.php');
     exit;
 }
 
@@ -294,7 +317,7 @@ if (isset($_FILES['gpx_file']) && $_FILES['gpx_file']['error'] === UPLOAD_ERR_OK
                                 $db->prepare("UPDATE summits SET trailhead_lat = ?, trailhead_lng = ?, trailhead_manual = 1 WHERE id = ?")
                                    ->execute([$gpx_stats['trailhead_lat'], $gpx_stats['trailhead_lon'], $summit_id]);
                             }
-                            header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&gpx=1");
+                            header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&gpx=1"));
                             exit;
                         } catch (Exception $e) {
                             $error = "Database error: " . $e->getMessage();
@@ -323,7 +346,7 @@ if (isset($_POST['update_gpx_preferences'])) {
         $stmt->execute([$use_gps, $use_gps, $summit_id, $current_group['id']]);
         summit_log_event($db, $summit_id, 'Use GPX data for hike time and elevation', $use_gps ? 'Off' : 'On', $use_gps ? 'On' : 'Off');
 
-        header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+        header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
         exit;
     }
 }
@@ -342,7 +365,7 @@ if (isset($_POST['remove_gpx_track'])) {
             $db->prepare("UPDATE summits SET gpx_opted_out = 1 WHERE id = ?")->execute([$summit_id]);
             summit_log_event($db, $summit_id, 'GPX track', 'Track present', 'Removed');
         }
-        header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+        header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
         exit;
     }
 }
@@ -364,7 +387,7 @@ if (isset($_POST['use_track']) && $current_group) {
         $db->prepare("UPDATE summits SET gpx_opted_out = 0 WHERE id = ?")->execute([$summit_id]);
         ge_track_state_apply($db, $srow, (int)$srow['planning_group_id']);
     }
-    header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . ($r['ok'] ? "&track_switched=1" : "&track_error=" . urlencode($r['error'])) . "#gpx-card");
+    header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], ($r['ok'] ? "&track_switched=1" : "&track_error=" . urlencode($r['error'])) . "#gpx-card"));
     exit;
 }
 // Track box: give the track in use a short name ("Gate open"), so seasonal routes are easy to tell apart
@@ -378,7 +401,7 @@ if (isset($_POST['rename_track_key']) && $current_group) {
         $key = $h['current'] !== null ? 'v' . $h['current'] : '';
     }
     if ($key !== '') ge_track_name_set($summit_id, $gid, $key, (string)($_POST['rename_track_name'] ?? ''));
-    header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "#gpx-card");
+    header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "#gpx-card"));
     exit;
 }
 
@@ -390,7 +413,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['use_custom_data'])) {
         $stmt = $db->prepare("UPDATE summits SET uses_shared_data = FALSE WHERE id = ?");
         $stmt->execute([$summit_id]);
-        header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+        header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
         exit;
     }
     
@@ -398,7 +421,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['delete_summit'])) {
         $stmt = $db->prepare("DELETE FROM summits WHERE id = ?");
         $stmt->execute([$summit_id]);
-        header('Location: index.php');
+        header('Location: ' . appBasePath() . 'index.php');
         exit;
     }
     
@@ -444,7 +467,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($current_group) ge_track_user_start_set($db, $summit_id, $current_group['id'], $lat, $lng);
                 
                 $msg = urlencode("Coordinates set to: $lat, $lng (exact) + other fields saved");
-                header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&geocoded=" . $msg);
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&geocoded=" . $msg));
                 exit;
             } else {
                 // Address string - geocode it
@@ -471,7 +494,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if ($current_group) ge_track_user_start_set($db, $summit_id, $current_group['id'], $lat, $lng);
                         
                         $msg = urlencode("Starting point set to: " . $formatted_address . " + other fields saved");
-                        header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&geocoded=" . $msg);
+                        header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&geocoded=" . $msg));
                         exit;
                     }
                 }
@@ -498,12 +521,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$drive_time_rt, $summit_id]);
                 saveDriveTimeCache($db, array_merge($summit_data, ['id' => $summit_id]), $selected_address, $drive_time_rt);
                 $msg = urlencode("Travel time (RT): " . formatTime($drive_time_rt));
-                header("Location: summit_detail.php?id=" . $summit_id . "&group=" . ($current_group['id'] ?? '') . "&geocoded=" . $msg);
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&geocoded=" . $msg));
             } else {
-                header("Location: summit_detail.php?id=" . $summit_id . "&group=" . ($current_group['id'] ?? '') . "&drive_error=1");
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&drive_error=1"));
             }
         } else {
-            header("Location: summit_detail.php?id=" . $summit_id . "&drive_error=2");
+            header("Location: " . summitUrl($summit_ref, null, "&drive_error=2"));
         }
         exit;
     }
@@ -564,7 +587,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             logActivity($db, 'Summit edited', $log_summit_name, $log_sota_ref, $log_group_name);
-            header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+            header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
             exit;
         } catch (PDOException $e) {
             $error = "Database error: " . $e->getMessage();
@@ -578,7 +601,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$summit_id, $_SESSION['sota_callsign'], $_POST['note'], $current_group['id'], $is_public]);
         logActivity($db, 'Note added', $log_summit_name, $log_sota_ref, $log_group_name);
         summit_log_event($db, $summit_id, 'Note added', '', trim($_POST['note'] ?? ''));
-        header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+        header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
         exit;
     }
 
@@ -590,13 +613,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $db->prepare("DELETE FROM summit_notes WHERE id = ? AND (planning_group_id = ? OR user_callsign = ? OR planning_group_id IS NULL)");
         $stmt->execute([$_POST['note_id'], $current_group['id'], $_SESSION['sota_callsign']]);
         if ($stmt->rowCount() && $_old_note !== false) summit_log_event($db, $summit_id, 'Note deleted', trim($_old_note), '');
-        header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+        header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
         exit;
     }
 
     // Advisory Notice: post (any signed-in user), edit or remove (poster or Admin Mode)
     if (isset($_POST['add_advisory']) || isset($_POST['remove_advisory']) || isset($_POST['edit_advisory'])) {
-        $_back = "summit_detail.php?id=" . $summit_id . "&group=" . ($current_group['id'] ?? '');
         if (isset($_POST['edit_advisory'])) {
             $_res = advisory_update($db, $_POST['advisory_id'] ?? 0, $log_sota_ref, $_POST['advisory_level'] ?? '', $_POST['advisory_message'] ?? '', $_SESSION['sota_callsign'], isAdminMode());
             if (is_array($_res)) {
@@ -605,9 +627,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 summit_log_event($db, $summit_id, 'Advisory Notice edited',
                     ($_lv[$_res['level']]['label'] ?? 'Notice') . ': ' . $_res['message'],
                     $_lv[$_POST['advisory_level']]['label'] . ': ' . trim($_POST['advisory_message']));
-                header("Location: " . $_back . "&advisory=edited");
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&advisory=edited"));
             } else {
-                header("Location: " . $_back . "&advisory_error=" . urlencode($_res) . "#advisory-form");
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&advisory_error=" . urlencode($_res) . "#advisory-form"));
             }
         } elseif (isset($_POST['add_advisory'])) {
             $_res = advisory_add($db, $log_sota_ref, $_POST['advisory_level'] ?? '', $_POST['advisory_message'] ?? '', $_SESSION['sota_callsign']);
@@ -615,18 +637,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_lvl = advisory_levels()[$_POST['advisory_level']]['label'];
                 logActivity($db, 'Advisory Notice posted', $log_summit_name, $log_sota_ref, $log_group_name);
                 summit_log_event($db, $summit_id, 'Advisory Notice posted', '', $_lvl . ': ' . trim($_POST['advisory_message']));
-                header("Location: " . $_back . "&advisory=posted");
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&advisory=posted"));
             } else {
-                header("Location: " . $_back . "&advisory_error=" . urlencode($_res) . "#advisory-form");
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&advisory_error=" . urlencode($_res) . "#advisory-form"));
             }
         } else {
             $_row = advisory_remove($db, $_POST['advisory_id'] ?? 0, $log_sota_ref, $_SESSION['sota_callsign'], isAdminMode());
             if ($_row) {
                 logActivity($db, 'Advisory Notice removed', $log_summit_name, $log_sota_ref, $log_group_name);
                 summit_log_event($db, $summit_id, 'Advisory Notice removed', advisory_levels()[$_row['level']]['label'] . ': ' . $_row['message'], '');
-                header("Location: " . $_back . "&advisory=removed");
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&advisory=removed"));
             } else {
-                header("Location: " . $_back . "&advisory_error=" . urlencode('That notice could not be removed. Only the person who posted it can remove it.'));
+                header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&advisory_error=" . urlencode('That notice could not be removed. Only the person who posted it can remove it.')));
             }
         }
         exit;
@@ -655,7 +677,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             logActivity($db, 'Activation scheduled', $log_summit_name, $log_sota_ref, $log_group_name);
             summit_log_event($db, $summit_id, 'Planned activation', '', 'Scheduled for ' . ($_POST['planned_date'] ?? '') . ' ' . ($_POST['hike_start_time'] ?? ''));
-            header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+            header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
             exit;
         }
     }
@@ -670,7 +692,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_pdr = $_pd->fetch(PDO::FETCH_ASSOC);
             $stmt->execute([$pa_id, $current_group['id']]);
             if ($_pdr && $stmt->rowCount()) summit_log_event($db, $summit_id, 'Planned activation', 'Scheduled for ' . $_pdr['planned_date'] . ' ' . $_pdr['hike_start_time'], 'Deleted');
-            header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+            header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
             exit;
         }
     }
@@ -681,7 +703,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$summit_id]);
         if ($current_group) ge_track_user_start_set($db, $summit_id, $current_group['id'], null, null);
         logActivity($db, 'Trailhead reset', $log_summit_name, $log_sota_ref, $log_group_name);
-        header("Location: summit_detail.php?id=" . $summit_id . "&group=" . ($current_group['id'] ?? '') . "&saved=1");
+        header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
         exit;
     }
 
@@ -723,7 +745,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pa_id,
                 $current_group['id']
             ]);
-            header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&saved=1");
+            header("Location: " . summitUrl($summit_ref, $_addr['planning_group_id'], "&saved=1"));
             exit;
         }
     }
@@ -739,6 +761,7 @@ $gpx_data = null;
 $sotamaps_track_count = null;
 $sotamaps_contributor = '';
 $sotamaps_track_title = '';
+$lib_source = '';      // 'sotamaps' or 'contrib' (a track an activator shared outside SOTA Maps, e.g. AA6XA)
 if ($current_group) {
     $stmt = $db->prepare("SELECT * FROM gpx_tracks WHERE summit_id = ? AND planning_group_id = ?");
     $stmt->execute([$summit_id, $current_group['id']]);
@@ -794,13 +817,14 @@ if ($current_group) {
 
     // Load the SOTAmaps track count for the swap UI whenever a SOTA ref is present
     if (!empty($summit['sota_ref'])) {
-        $st = $db->prepare("SELECT sotamaps_track_count, source_callsign, source_track_title FROM global_gpx_tracks WHERE sota_ref = ?");
+        $st = $db->prepare("SELECT sotamaps_track_count, source_callsign, source_track_title, source FROM global_gpx_tracks WHERE sota_ref = ?");
         $st->execute([$summit['sota_ref']]);
         $row = $st->fetch();
         if ($row) {
             $sotamaps_track_count    = $row['sotamaps_track_count']; // null = unknown
             $sotamaps_contributor    = $row['source_callsign'] ?? '';
             $sotamaps_track_title    = $row['source_track_title'] ?? '';
+            $lib_source              = $row['source'] ?? '';
         }
     }
 }
@@ -830,7 +854,7 @@ $default_activation_min = (int)(($_us->fetchColumn()) ?: 60);
 
 
 if (!$summit) {
-    header('Location: index.php');
+    header('Location: ' . appBasePath() . 'index.php');
     exit;
 }
 
@@ -908,9 +932,7 @@ if ($current_group && !empty($summit['sota_ref'])) {
         if (!empty($sota_member_activations)) {
             $most_recent = $sota_member_activations[0];
             $new_date    = gmdate('Y-m-d', strtotime($most_recent['date']));
-            $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated'
-                          WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)")
-               ->execute([$new_date, $most_recent['callsign'], $summit_id, $new_date]);
+            markSummitActivated($db, $summit_id, $new_date, $most_recent['callsign']);
         }
     }
 }
@@ -1014,6 +1036,7 @@ if ($tl_show) {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <base href="<?= htmlspecialchars(appBasePath()) ?>">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= htmlspecialchars($summit['name']) ?> | SOTAplanner</title>
   <link href="assets/fonts/fonts.css" rel="stylesheet">
@@ -1224,7 +1247,8 @@ if ($tl_show) {
 
     /* Time bar */
     .time-bar { height: 44px; border-radius: var(--r-md); overflow: hidden; display: flex; gap: 2px; margin-bottom: 6px; }
-    .time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0 6px; }
+    .time-bar-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-width: 0; padding: 0; }
+    .time-bar-seg > span.no-fit { display: none; }
     .time-bar-label { color: rgba(255,255,255,0.95); font-size: 0.7rem; font-weight: 600; white-space: nowrap; line-height: 1.25; }
     .time-bar-time  { color: rgba(255,255,255,0.8);  font-size: 0.65rem; font-weight: 400; white-space: nowrap; line-height: 1.25; }
 
@@ -1426,6 +1450,12 @@ if ($tl_show) {
       opacity: 0; visibility: hidden; transition: opacity 0.08s ease; pointer-events: none; z-index: 20;
     }
     .bonus-badge:hover::after, .bonus-badge:hover::before { opacity: 1; visibility: visible; }
+    /* Header: open below the line, from its left edge, so the topbar never covers it and it never leaves a phone screen */
+    .page-subtitle { position: relative; }
+    .page-subtitle .bonus-badge { position: static; }
+    .page-subtitle .bonus-badge::after { top: calc(100% + 4px); bottom: auto; left: 0; transform: none; }
+    .page-subtitle .bonus-badge::before { display: none; }
+    .info-val .bonus-badge::after { left: auto; right: 0; transform: none; } /* right edge of the page: a centered tooltip made it scroll sideways */
 
     /* Trail search links */
     .trail-search-toggle { background: none; border: none; font-family: var(--font-sans); font-size: 0.75rem; font-weight: 500; color: var(--ink-3); cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 0.25rem; }
@@ -1550,6 +1580,14 @@ if ($tl_show) {
     .sota-ref-designator .copied-tip.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     /* Share button: same little "copied" pop-up as the designator, button itself never changes */
     .share-tip-host { position: relative; }
+    /* Download PDF: two choices, with or without turn by turn directions */
+    .pdf-menu { position: relative; }
+    .pdf-menu-list { display: none; position: absolute; top: calc(100% + 6px); right: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); min-width: 250px; overflow: hidden; z-index: 300; }
+    .pdf-menu.open .pdf-menu-list { display: block; }
+    .pdf-menu-list button { display: block; width: 100%; padding: 0.6rem 1rem; text-align: left; background: none; border: 0; cursor: pointer; font-family: var(--font-sans); font-size: 0.85rem; font-weight: 500; color: var(--ink); }
+    .pdf-menu-list button + button { border-top: 1px solid var(--border); }
+    .pdf-menu-list button span { display: block; font-size: 0.75rem; font-weight: 400; color: var(--ink-3); margin-top: 1px; }
+    .pdf-menu-list button:hover, .pdf-menu-list button:focus-visible { background: var(--bg-2); outline: none; }
     .share-tip-host .copied-tip {
       position: absolute; bottom: calc(100% + 6px); left: 50%;
       transform: translateX(-50%) translateY(4px);
@@ -1582,7 +1620,7 @@ if ($tl_show) {
       .page-header { flex-direction: column; gap: 0.75rem; }
       /* Timeline labels wrap instead of being cut off ("Hike Down") */
       .time-bar { height: auto; min-height: 44px; }
-      .time-bar-seg { padding: 4px 3px; text-align: center; }
+      .time-bar-seg { padding: 4px 0; text-align: center; }
       .time-bar-label { white-space: normal; }
       .form-input, .form-select, select, textarea { font-size: 16px; }
     }
@@ -1656,7 +1694,7 @@ if ($tl_show) {
       <div class="page-title"><?= htmlspecialchars($summit['name']) ?></div>
       <div class="page-subtitle">
         <?= htmlspecialchars($summit['region']) ?>
-        <?php if ($summit['points']): ?> &middot; <?= $summit['points'] ?> pts<?php endif; ?>
+        <?php if ($summit['points']): ?> &middot; <?= $summit['points'] ?> pts<?php if (!empty($summit['bonus_points']) && isWinterBonusSeasonActive($summit['latitude'])): ?><span class="bonus-badge" data-tip="<?= htmlspecialchars(winterBonusSeasonText($summit['bonus_points'], $summit['latitude'])) ?>">+<?= $summit['bonus_points'] ?></span><?php endif; ?><?php endif; ?>
         <?php
           $total_acts = isset($all_sota_activations) && is_array($all_sota_activations) ? count($all_sota_activations) : ($summit['activation_count'] ?? null);
           if ($total_acts !== null): ?> &middot; <span title="Total times SOTA records this summit as activated, by anyone"><?= (int)$total_acts ?> <?= (int)$total_acts === 1 ? 'activation' : 'activations' ?></span><?php endif; ?>
@@ -1673,15 +1711,21 @@ if ($tl_show) {
       <?php if ($selected_address && $directions_lat && $directions_lng): ?>
         <a href="https://www.google.com/maps/dir/?api=1&origin=<?= urlencode(addressOrigin($db, $selected_address)) ?>&destination=<?= $directions_lat ?>,<?= $directions_lng ?>" target="_blank" class="btn btn-ghost btn-sm">Directions ↗</a>
       <?php endif; ?>
+      <div class="pdf-menu" id="pdfMenu">
+        <button type="button" id="download-pdf-link" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="pdfMenuList" onclick="togglePdfMenu()" title="Download a printable PDF with maps, directions and a page for this summit">Download PDF <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="pdf-menu-list" id="pdfMenuList">
+          <button type="button" onclick="downloadSummitPdf(true)">With driving directions<span>Turn by turn directions</span></button>
+          <button type="button" onclick="downloadSummitPdf(false)">Without driving directions<span>Summit details only</span></button>
+        </div>
+      </div>
       <?php if (!empty($planned_activations_list)): ?>
         <?php
           $pa0 = $planned_activations_list[0];
-          $peak_slug0 = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', ($summit['sota_ref'] ?? '') . '-' . ($summit['name'] ?? '')), '-'));
-          $invite_url0 = invite_url($db, $pa0['id'], $peak_slug0);
+          $invite_url0 = invite_url($db, $pa0['id']);
         ?>
         <a href="<?= htmlspecialchars($invite_url0) ?>" target="_blank" class="btn btn-secondary btn-sm">Activation Invite</a>
       <?php else: ?>
-        <a href="#planned-activations" class="btn btn-secondary btn-sm" onclick="openCreateInvite()">Create Invite</a>
+        <a href="<?= htmlspecialchars(summitUrl($summit_ref, $summit['planning_group_id'])) ?>#planned-activations" class="btn btn-secondary btn-sm" onclick="openCreateInvite(); return false;">Create Invite</a>
       <?php endif; ?>
       <?php if (!empty($summit['sota_ref'])): ?>
         <button type="button" class="btn btn-secondary btn-sm share-tip-host" id="shareSummitBtn" data-url="<?= htmlspecialchars(shareUrl(shareMakeSlug($summit['sota_ref'], $summit['name']))) ?>" onclick="shareSummit(this)" title="Copy the public page link for this summit, anyone can open it without logging in"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg><span id="shareLbl">Share</span><span class="copied-tip">Link copied!</span></button>
@@ -1724,7 +1768,7 @@ if ($tl_show) {
       $icon = $i < $pipe_idx ? '✓' : ($i === $pipe_idx ? '●' : '○');
       $label = $pipe_labels[$step] ?? ucfirst($step);
     ?>
-      <form method="POST" style="flex:1; display:flex; margin:0;">
+      <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" style="flex:1; display:flex; margin:0;">
         <input type="hidden" name="update_summit" value="1">
         <input type="hidden" name="status" value="<?= $step ?>">
         <input type="hidden" name="difficulty" value="<?= htmlspecialchars($summit['difficulty'] ?? '') ?>">
@@ -1743,7 +1787,7 @@ if ($tl_show) {
   </div>
 
   <!-- MAIN EDIT FORM -->
-  <form method="POST" id="main-edit-form">
+  <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" id="main-edit-form">
   <input type="hidden" name="update_summit" value="1">
   <input type="hidden" name="status" value="<?= htmlspecialchars($summit['status'] ?? '') ?>">
 
@@ -1846,31 +1890,31 @@ if ($tl_show) {
       <div style="margin-bottom:1.25rem;">
         <div class="time-bar">
           <?php if ($tl_drive_pct > 0): ?>
-            <div class="time-bar-seg" style="flex:<?= $tl_drive_one ?>; background:#7A6858;">
+            <div class="time-bar-seg" style="flex:<?= $tl_drive_one ?>; background:#7A6858;" title="Travel: <?= formatTime($tl_drive_one) ?>">
               <span class="time-bar-label">Travel</span>
-              <span class="time-bar-time"><?= $tl_drive_one ?>m</span>
+              <span class="time-bar-time"><?= formatTime($tl_drive_one) ?></span>
             </div>
           <?php endif; ?>
           <?php if ($tl_hike_up_pct > 0): ?>
-            <div class="time-bar-seg" style="flex:<?= $tl_hike_up ?>; background:#6E8155;">
+            <div class="time-bar-seg" style="flex:<?= $tl_hike_up ?>; background:#6E8155;" title="Hike Up: <?= formatTime($tl_hike_up) ?>">
               <span class="time-bar-label">Hike Up</span>
               <span class="time-bar-time"><?= formatTime($tl_hike_up) ?></span>
             </div>
           <?php endif; ?>
-          <div class="time-bar-seg" style="flex:<?= $tl_activation ?>; background:#C07840;">
+          <div class="time-bar-seg" style="flex:<?= $tl_activation ?>; background:#C07840;" title="Radio: <?= formatTime($tl_activation) ?>">
             <span class="time-bar-label">Radio</span>
             <span class="time-bar-time"><?= formatTime($tl_activation) ?></span>
           </div>
           <?php if ($tl_hike_down_pct > 0): ?>
-            <div class="time-bar-seg" style="flex:<?= $tl_hike_down ?>; background:#6E8155;">
+            <div class="time-bar-seg" style="flex:<?= $tl_hike_down ?>; background:#6E8155;" title="Hike Down: <?= formatTime($tl_hike_down) ?>">
               <span class="time-bar-label">Hike Down</span>
               <span class="time-bar-time"><?= formatTime($tl_hike_down) ?></span>
             </div>
           <?php endif; ?>
           <?php if ($tl_drive_pct > 0): ?>
-            <div class="time-bar-seg" style="flex:<?= $tl_drive_one ?>; background:#7A6858;">
+            <div class="time-bar-seg" style="flex:<?= $tl_drive_one ?>; background:#7A6858;" title="Return: <?= formatTime($tl_drive_one) ?>">
               <span class="time-bar-label">Return</span>
-              <span class="time-bar-time"><?= $tl_drive_one ?>m</span>
+              <span class="time-bar-time"><?= formatTime($tl_drive_one) ?></span>
             </div>
           <?php endif; ?>
         </div>
@@ -2103,9 +2147,10 @@ if ($tl_show) {
         $gx_names  = ge_track_names($summit_id, $gx_gid);
         $gx_metric = $user_units === 'metric';
         $gx_dist   = fn($km) => ($km === null || $km === '') ? '' : ($gx_metric ? number_format((float)$km, 2) . ' km' : number_format((float)$km * 0.621371, 2) . ' mi');
-        $gx_kind_txt = ['edited' => 'Edited', 'upload' => 'Uploaded', 'sotamaps' => 'SOTA Maps', 'community' => 'SOTA Maps'];
+        $gx_kind_txt = ['edited' => 'Edited', 'upload' => 'Uploaded', 'sotamaps' => 'SOTA Maps', 'community' => 'SOTA Maps', 'contrib' => 'Community track'];
         $gx_cur_path = (string)($gpx_data['file_path'] ?? '');
         $gx_cur_hdr  = $gpx_data ? ge_hdr_from_filename($gpx_data['filename']) : 0;
+        $gx_cur_contrib = $gpx_data && ge_track_kind($gpx_data['filename'], !empty($gpx_data['from_global_library'])) === 'contrib';
         // Tracks linked to this summit on this dashboard: its track history (uploads, edits, SOTA Maps routes it has used), newest first
         $gx_tracks = [];
         foreach (array_reverse($gx_hist['versions'], true) as $i => $v) {
@@ -2120,7 +2165,8 @@ if ($tl_show) {
         if ($gpx_data && !array_filter($gx_tracks, fn($t) => $t['current'])) {
             // The track in use is older than the track list (or came from the library): list it first
             array_unshift($gx_tracks, ['key' => 'cur', 'nkey' => $gx_cur_hdr ? 's' . $gx_cur_hdr : 'cur', 'hdr' => $gx_cur_hdr,
-                'kind' => $gx_cur_hdr ? 'sotamaps' : 'upload', 'label' => $gx_cur_hdr ? 'SOTA Maps route' : 'Uploaded track',
+                'kind' => $gx_cur_hdr ? 'sotamaps' : ($gx_cur_contrib ? 'contrib' : 'upload'),
+                'label' => $gx_cur_hdr ? 'SOTA Maps route' : ($gx_cur_contrib ? 'Community track' : 'Uploaded track'),
                 'km' => (float)$gpx_data['total_distance'], 'when' => $gpx_data['uploaded_date'] ?? '', 'by' => $gpx_data['uploaded_by'] ?? '',
                 'points' => (int)$gpx_data['num_points'], 'current' => true]);
         }
@@ -2131,12 +2177,16 @@ if ($tl_show) {
         $gx_cur = null; $gx_hdrs = [];
         foreach ($gx_tracks as &$t) {
             $t['name'] = $gx_names[$t['nkey']] ?? ($gx_names[$t['key']] ?? '');
-            $base = ($t['current'] && $t['hdr'] && !empty($sotamaps_track_title)) ? $sotamaps_track_title : $t['label'];
+            $t_contrib = $t['kind'] === 'contrib' && $lib_source === 'contrib'; // the library row for this summit is the contributed track
+            $base = ((($t['current'] && $t['hdr']) || $t_contrib) && !empty($sotamaps_track_title)) ? $sotamaps_track_title : $t['label'];
             $t['title'] = $t['name'] ?: $base;
             if ($t['hdr']) {
                 $t['meta'] = implode(' · ', array_filter(['SOTA Maps', ($t['current'] && !empty($sotamaps_contributor)) ? 'by ' . strtoupper($sotamaps_contributor) : '',
                                                           $t['points'] ? $t['points'] . ' points' : '', $t['name'] ? $base : '']));
                 $gx_hdrs[] = $t['hdr'];
+            } elseif ($t_contrib) {
+                // no contributor credit shown (Chris, 2026-12-20)
+                $t['meta'] = implode(' · ', array_filter(['Community track', $t['points'] ? $t['points'] . ' points' : '', $t['name'] ? $base : '']));
             } else {
                 $t['meta'] = implode(' · ', array_filter([($gx_kind_txt[$t['kind']] ?? 'Track') . ($t['when'] ? ' ' . date('M j, Y', strtotime($t['when'])) : ''),
                                                           $t['by'] ? 'by ' . $t['by'] : '', $t['points'] ? $t['points'] . ' points' : '', $t['name'] ? $base : '']));
@@ -2178,7 +2228,7 @@ if ($tl_show) {
               <div class="gx-auto-title" id="gxAutoTitle">No GPX routes available</div>
               <?php if ($gx_auto_st === 'found'): ?>
                 <p class="gx-auto-p">Auto-Discover found routes for this summit. The top 3 are shown above the map.</p>
-                <a class="btn btn-ghost btn-sm" href="#dr-panel">Show the routes</a>
+                <a class="btn btn-ghost btn-sm" href="#dr-panel" onclick="event.preventDefault(); document.getElementById('dr-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });">Show the routes</a>
               <?php else: ?>
                 <p class="gx-auto-p"><?= $gx_auto_st === 'none'
                     ? 'Auto-Discover already searched this summit and found no way to the top from a road or parking spot. You can search again.'
@@ -2219,7 +2269,7 @@ if ($tl_show) {
                     <?php if ($e_in_use): ?>
                       <span class="gx-smp-m">This edit is the track in use.</span>
                     <?php else: ?>
-                      <form method="POST" style="display:inline;"><input type="hidden" name="use_track" value="<?= htmlspecialchars($e['key']) ?>"><button type="submit" class="btn btn-primary btn-sm">Use this track</button></form>
+                      <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" style="display:inline;"><input type="hidden" name="use_track" value="<?= htmlspecialchars($e['key']) ?>"><button type="submit" class="btn btn-primary btn-sm">Use this track</button></form>
                     <?php endif; ?>
                     <a class="btn btn-ghost btn-sm" href="summit_detail.php?id=<?= (int)$summit_id ?>&amp;track_download=<?= urlencode($e['key']) ?>">Download</a>
                   </div>
@@ -2242,7 +2292,7 @@ if ($tl_show) {
             <?php endif; ?>
             <div class="gx-or"><span>or upload your own</span></div>
           <?php endif; ?>
-          <form method="POST" enctype="multipart/form-data">
+          <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" enctype="multipart/form-data">
             <label class="gpx-drop gx-drop" for="gpx-file-input">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.4; margin-bottom:0.3rem;" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
               <div style="font-size:0.84rem; font-weight:500; color:var(--ink-2);">Drop a GPX file here</div>
@@ -2283,7 +2333,7 @@ if ($tl_show) {
           <?php endif; ?>
 
           <div class="gx-switch" id="gxSwitch" hidden>
-            <form method="POST" style="display:inline;">
+            <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" style="display:inline;">
               <input type="hidden" name="use_track" id="gxUseVal" value="">
               <button type="submit" class="btn btn-primary btn-sm">Use this track</button>
             </form>
@@ -2294,7 +2344,7 @@ if ($tl_show) {
 
           <?php if ($gpx_data): ?>
             <div class="gx-props">
-              <form method="POST" class="gx-gps">
+              <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" class="gx-gps">
                 <input type="hidden" name="update_gpx_preferences" value="1">
                 <label>
                   <input type="checkbox" name="use_gps_data" value="1" <?= ($gpx_data['use_for_hike_time']) ? 'checked' : '' ?> onchange="<?= ($gpx_data['elevation_gain'] ?? 0) > 0 ? '' : 'if (this.checked && !confirm(\'This GPX file has no elevation data, so the hike estimate may be off (the route may be treated as flat). For better planning, record your own GPX track on your next hike and upload it.\\n\\nUse it for planning anyway?\')) { this.checked = false; return; } ' ?>this.form.submit()">
@@ -2318,11 +2368,11 @@ if ($tl_show) {
                 <a href="gpx_editor.php?id=<?= (int)$summit_id ?>" class="btn btn-ghost btn-sm">Edit <span class="gx-beta">BETA</span></a>
               <?php endif; ?>
               <button type="button" class="btn btn-ghost btn-sm" id="gxNameBtn"><?= $gx_cur['name'] ? 'Rename' : 'Name it' ?></button>
-              <form method="POST" class="gx-stop-f" onsubmit="return confirm('Stop using this track for this summit? It stays in the track list, so you can switch back to it any time.')">
-                <button type="submit" name="remove_gpx_track" value="1" class="gx-stop">Stop using</button>
+              <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" class="gx-stop-f" onsubmit="return confirm('Remove this track from this summit? It stays in the track list, so you can switch back to it any time.')">
+                <button type="submit" name="remove_gpx_track" value="1" class="gx-stop">Remove</button>
               </form>
             </div>
-            <form method="POST" class="gx-name" id="gxNameForm" hidden>
+            <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" class="gx-name" id="gxNameForm" hidden>
               <input type="hidden" name="rename_track_key" value="<?= htmlspecialchars($gx_cur['nkey']) ?>">
               <label class="gx-label" for="gxNameIn">Name for this track</label>
               <div class="gx-name-row">
@@ -2514,7 +2564,7 @@ if ($tl_show) {
               '</button>' +
               '<div class="gx-smp-act">' +
                 (inUse ? '<span class="gx-smp-m">This route is the track in use.</span>'
-                       : '<form method="POST" style="display:inline;"><input type="hidden" name="use_track" value="' + k + '"><button type="submit" class="btn btn-primary btn-sm">Use this route</button></form>') +
+                       : '<form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" style="display:inline;"><input type="hidden" name="use_track" value="' + k + '"><button type="submit" class="btn btn-primary btn-sm">Use this route</button></form>') +
                 '<a class="btn btn-ghost btn-sm" href="summit_detail.php?id=' + SID + '&track_download=' + k + '">Download</a>' +
               '</div>';
             row.querySelector('.gx-smp-pick').addEventListener('click', function () { pickRoute(row); });
@@ -2681,7 +2731,7 @@ if ($tl_show) {
         <span class="cn-sub">A banner at the top of this summit, seen by everyone who opens it</span>
         <button type="button" class="btn btn-secondary btn-sm" id="advAddBtn" onclick="document.getElementById('advAddForm').style.display='block'; this.style.display='none'; document.getElementById('advMsg').focus();">+ Post an Advisory Notice</button>
       </div>
-      <form method="POST" id="advAddForm" style="display:none; margin-top:0.25rem;">
+      <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" id="advAddForm" style="display:none; margin-top:0.25rem;">
         <div class="adv-levels" role="radiogroup" aria-label="Notice level">
           <?php foreach (advisory_levels() as $lk => $lv): ?>
           <label class="adv-level l-<?= $lk ?>">
@@ -2743,7 +2793,7 @@ if ($tl_show) {
           <?php if ($can_remove): ?>
           <div class="adv-item-actions">
             <button type="button" class="btn btn-secondary btn-sm" style="height:24px; padding:0 8px; font-size:0.72rem;" onclick="advEdit(<?= (int)$adv['id'] ?>, true)">Edit</button>
-            <form method="POST" style="margin:0;" onsubmit="return confirm('Remove this Advisory Notice for everyone?');">
+            <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" style="margin:0;" onsubmit="return confirm('Remove this Advisory Notice for everyone?');">
               <input type="hidden" name="advisory_id" value="<?= (int)$adv['id'] ?>">
               <button type="submit" name="remove_advisory" value="1" class="btn btn-danger btn-sm" style="height:24px; padding:0 8px; font-size:0.72rem;">Remove</button>
             </form>
@@ -2751,7 +2801,7 @@ if ($tl_show) {
           <?php endif; ?>
         </div>
         <?php if ($can_remove): ?>
-        <form method="POST" class="adv-edit l-<?= htmlspecialchars($adv['level']) ?>" id="advEdit<?= (int)$adv['id'] ?>" style="display:none;">
+        <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" class="adv-edit l-<?= htmlspecialchars($adv['level']) ?>" id="advEdit<?= (int)$adv['id'] ?>" style="display:none;">
           <input type="hidden" name="advisory_id" value="<?= (int)$adv['id'] ?>">
           <div class="adv-levels" role="radiogroup" aria-label="Notice level">
             <?php foreach (advisory_levels() as $lk => $lv): ?>
@@ -2783,7 +2833,7 @@ if ($tl_show) {
         <button type="button" class="btn btn-secondary btn-sm" id="cnAddBtn" onclick="document.getElementById('cnAddForm').style.display='block'; this.style.display='none'; document.getElementById('cnNoteText').focus();">+ Add a private note</button>
       </div>
 
-      <form method="POST" id="cnAddForm" style="display:none; margin-bottom:0.875rem;">
+      <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" id="cnAddForm" style="display:none; margin-bottom:0.875rem;">
         <textarea class="form-textarea" id="cnNoteText" name="note" rows="3" required placeholder="Add a note about access, parking, trail conditions..." style="font-size:0.875rem; resize:vertical;"></textarea>
         <div style="display:flex; gap:0.5rem; margin-top:0.5rem; justify-content:flex-end;">
           <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('cnAddForm').style.display='none'; document.getElementById('cnAddBtn').style.display='';">Cancel</button>
@@ -2816,7 +2866,7 @@ if ($tl_show) {
                 <?= date('M j, Y g:ia', strtotime($note['created_at'])) ?>
               </span>
               <?php if ($can_delete): ?>
-              <form method="POST" style="margin:0;" onsubmit="return confirm('Delete this note?');">
+              <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" style="margin:0;" onsubmit="return confirm('Delete this note?');">
                 <input type="hidden" name="note_id" value="<?= $note['id'] ?>">
                 <button type="submit" name="delete_note" class="btn btn-danger btn-sm" style="height:24px; padding:0 8px; font-size:0.72rem;">Delete</button>
               </form>
@@ -2864,8 +2914,7 @@ if ($tl_show) {
 
       <?php if (!empty($planned_activations_list)): ?>
         <?php foreach ($planned_activations_list as $pa):
-          $peak_slug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', ($summit['sota_ref'] ?? '') . '-' . ($summit['name'] ?? '')), '-'));
-          $invite_url = invite_url($db, $pa['id'], $peak_slug);
+          $invite_url = invite_url($db, $pa['id']);
         ?>
           <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-md); margin-bottom:0.625rem; overflow:hidden;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; padding:0.875rem; gap:1rem; flex-wrap:wrap;">
@@ -2886,7 +2935,7 @@ if ($tl_show) {
                   <button type="button" onclick="togglePaEdit(<?= $pa['id'] ?>)" class="btn btn-ghost btn-sm">Edit</button>
                 </div>
               </div>
-              <form method="POST" style="margin:0; flex-shrink:0;" onsubmit="return confirm('Remove this planned activation?');">
+              <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" style="margin:0; flex-shrink:0;" onsubmit="return confirm('Remove this planned activation?');">
                 <input type="hidden" name="planned_activation_id" value="<?= $pa['id'] ?>">
                 <button type="submit" name="delete_planned_activation" class="btn btn-danger btn-sm">×</button>
               </form>
@@ -2894,7 +2943,7 @@ if ($tl_show) {
 
             <!-- Inline edit form -->
             <div id="pa-edit-<?= $pa['id'] ?>" style="display:none; padding:0.875rem; border-top:1px solid var(--border); background:var(--surface);">
-              <form method="POST">
+              <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>">
                 <input type="hidden" name="planned_activation_id" value="<?= $pa['id'] ?>">
                 <div class="field-row-2" style="margin-bottom:0.75rem;">
                   <div class="form-group" style="margin:0;">
@@ -3029,7 +3078,7 @@ if ($tl_show) {
         <div style="background:var(--accent-bg); border:1px solid var(--accent-border); border-radius:var(--r-md); padding:0.7rem 0.875rem; margin-bottom:1rem; font-size:0.8rem; color:var(--accent-2); line-height:1.5;">
           <strong>Note:</strong> This creates a shareable invite page for your own planning and guests, it doesn't post anything to SOTAwatch.
         </div>
-        <form method="POST" style="margin-top:0;">
+        <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" style="margin-top:0;">
           <div class="field-row-2" style="margin-bottom:1rem;">
             <div class="form-group" style="margin:0;">
               <label class="form-label">Date</label>
@@ -3200,7 +3249,7 @@ if ($tl_show) {
       </summary>
       <div style="margin-top:0.75rem; padding:1rem; background:var(--red-bg); border:1px solid #e8baba; border-radius:var(--r-md);">
         <div style="font-size:0.875rem; color:var(--red); font-weight:500; margin-bottom:0.75rem;">This will permanently remove this summit from your planning list.</div>
-        <form method="POST" onsubmit="return confirm('Remove this summit? This cannot be undone.');">
+        <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" onsubmit="return confirm('Remove this summit? This cannot be undone.');">
           <button type="submit" name="delete_summit" class="btn btn-danger">Remove Summit</button>
         </form>
       </div>
@@ -3796,8 +3845,7 @@ function importSotaMapsTrack(hdrId, btn) {
       if (data.success) {
         btn.textContent = 'Imported!';
         setTimeout(() => {
-          window.location.href = 'summit_detail.php?id=' + SOTAMAPS_SUMMIT_ID
-            + '&group=' + SOTAMAPS_GROUP_ID + '&gpx=1';
+          window.location.href = <?= json_encode(summitUrl($summit_ref, $summit['planning_group_id'], 'gpx=1')) ?>;
         }, 800);
       } else {
         btn.disabled = false;
@@ -3887,7 +3935,7 @@ if (flash) setTimeout(() => { flash.style.transition = 'opacity 0.5s'; flash.sty
                 if (label) label.textContent = '✓ Community route found, loading map…';
                 const svgEl = overlay.querySelector('.gpx-loading-svg');
                 if (svgEl) svgEl.style.opacity = '0';
-                setTimeout(() => window.location.replace(window.location.pathname + '?id=<?= $summit['id'] ?>&group=<?= $current_group['id'] ?>&nominated=1'), 800);
+                setTimeout(() => window.location.replace(<?= json_encode(summitUrl($summit_ref, $summit['planning_group_id'], 'nominated=1')) ?>), 800);
             } else {
                 console.log('gpx_fetch:', d.status, d.msg || '');
                 dismissOverlay();
@@ -4008,6 +4056,31 @@ function saveActTime() {
 }
 </script>
 <script>
+// Download PDF: the Multi-Activate PDF built for this one summit (multi_activate_pdf.php)
+function togglePdfMenu(force) {
+    var menu = document.getElementById('pdfMenu');
+    var open = force !== undefined ? force : !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    document.getElementById('download-pdf-link').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) menu.querySelector('.pdf-menu-list button').focus();
+}
+document.addEventListener('click', function (e) {
+    var menu = document.getElementById('pdfMenu');
+    if (menu && !menu.contains(e.target)) togglePdfMenu(false);
+});
+document.addEventListener('keydown', function (e) {
+    var menu = document.getElementById('pdfMenu');
+    if (e.key === 'Escape' && menu && menu.classList.contains('open')) { togglePdfMenu(false); document.getElementById('download-pdf-link').focus(); }
+});
+function downloadSummitPdf(withDirections) {
+    togglePdfMenu(false);
+    window.location = 'multi_activate_pdf.php?' + new URLSearchParams({
+        group: '<?= (int)$summit['planning_group_id'] ?>',
+        ids: '<?= (int)$summit_id ?>',
+        activation_time: '<?= (int)$tl_activation ?>',
+        dir: withDirections ? '1' : '0',
+    }).toString();
+}
 // Share button: copies this summit's public page link (every summit has one, nothing to set up)
 function shareSummit(btn) {
   var url = btn.dataset.url, tip = btn.querySelector('.copied-tip');
@@ -4152,5 +4225,16 @@ document.querySelectorAll('.alert-local-time').forEach(function(el){
 })();
 </script>
 <?php endif; ?>
+<script>
+// Words too wide for their bar block are left out (the block's tooltip still has the name and time)
+function fitBarLabels() {
+  document.querySelectorAll('.time-bar-seg > span').forEach(function (t) {
+    t.classList.remove('no-fit');
+    if (t.offsetWidth + 6 > t.parentElement.clientWidth) t.classList.add('no-fit');
+  });
+}
+window.addEventListener('load', fitBarLabels);
+window.addEventListener('resize', fitBarLabels);
+</script>
 </body>
 </html>

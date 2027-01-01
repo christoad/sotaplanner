@@ -56,8 +56,7 @@ if (!$pa) {
 if ($pa['planned_date'] < date('Y-m-d')) {
     $db->prepare("INSERT INTO activations (summit_id, planning_group_id, activation_date, callsigns, notes) VALUES (?, ?, ?, ?, ?)")
        ->execute([$pa['summit_id'], $pa['planning_group_id'], $pa['planned_date'], $pa['callsigns'], null]);
-    $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated' WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)")
-       ->execute([$pa['planned_date'], $pa['callsigns'], $pa['summit_id'], $pa['planned_date']]);
+    markSummitActivated($db, $pa['summit_id'], $pa['planned_date'], $pa['callsigns']);
     $db->prepare("DELETE FROM planned_activations WHERE id = ?")->execute([$pa_id]);
 ?><!DOCTYPE html>
 <html lang="en">
@@ -143,26 +142,16 @@ $pace_multiplier = (float)($pa['pace_multiplier'] ?? 1.0);
 // Mirror summit_detail hike time logic exactly
 $track_type     = $gpx ? ($gpx['track_type'] ?? 'round-trip') : 'round-trip';
 $one_way        = ($track_type === 'ascent' || $track_type === 'descent');
-$has_timestamps = false; // recorded GPX time is never used; Naismith from distance and climb
 
-$hike_time_total = 0;
-if ($gpx && $gpx['use_for_hike_time']) {
-    if ($has_timestamps) {
-        $secs = $gpx['hiking_time'];
-        if ($one_way) $secs *= 2;
-        $hike_time_total = round($secs / 60);
-    } else {
-        $dist_km = (float)($gpx['total_distance'] ?? 0);
-        if ($one_way) $dist_km *= 2;
-        $dist_mi = $dist_km * 0.621371;
-        $elev_ft = (float)($gpx['elevation_gain'] ?? 0) * 3.28084;
-        $hike_time_total = ($dist_mi || $elev_ft) ? calculateHikeTime($dist_mi, $elev_ft, $pace_multiplier) : 0;
-    }
+// Same order as summit_detail.php: climb, then distance, then Naismith from whichever is active.
+// No usable GPX (or its "use this track" boxes off) falls back to the hand-entered numbers.
+if ($gpx && $gpx['use_for_elevation'] && ($gpx['elevation_gain'] ?? 0) > 0) {
+    $elevation_gain_display = ($track_type === 'descent')
+        ? $gpx['elevation_loss'] * 3.28084
+        : $gpx['elevation_gain'] * 3.28084;
+} else {
+    $elevation_gain_display = $pa['hike_elevation_gain_ft'];
 }
-
-// Distance/elevation for display, mirror summit_detail.php's source-of-truth logic
-// (prefer live GPX track over the stale/manual summits.hike_distance_mi column,
-// applying the same one-way doubling used for hike time above)
 if ($gpx && $gpx['use_for_hike_time'] && $gpx['total_distance'] > 0) {
     $dist_km_display = $gpx['total_distance'];
     if ($one_way) $dist_km_display *= 2;
@@ -170,13 +159,9 @@ if ($gpx && $gpx['use_for_hike_time'] && $gpx['total_distance'] > 0) {
 } else {
     $distance_display_mi = $pa['hike_distance_mi'];
 }
-if ($gpx && $gpx['use_for_elevation']) {
-    $elevation_gain_display = ($track_type === 'descent')
-        ? $gpx['elevation_loss'] * 3.28084
-        : $gpx['elevation_gain'] * 3.28084;
-} else {
-    $elevation_gain_display = $pa['hike_elevation_gain_ft'];
-}
+$hike_time_total = ($distance_display_mi || $elevation_gain_display)
+    ? calculateHikeTime($distance_display_mi ?? 0, $elevation_gain_display ?? 0, $pace_multiplier)
+    : 0;
 
 // Drive Up means no hike, whatever distance/gain/GPX data is still on file.
 if (($pa['difficulty'] ?? '') === 'drive-up') $hike_time_total = 0;
@@ -554,6 +539,22 @@ $difficulty_labels = [
             white-space: nowrap;
         }
         .milestone-label { color: var(--ink-3); font-size: 0.6rem; white-space: nowrap; text-align: center; }
+        /* First and last times hang inward so they stay inside the card */
+        .milestone.ms-first { transform: none; align-items: flex-start; }
+        .milestone.ms-first .milestone-dot { margin-left: 0; }
+        .milestone.ms-first .milestone-label { text-align: left; }
+        .milestone.ms-last { transform: translateX(-100%); align-items: flex-end; }
+        .milestone.ms-last .milestone-dot { margin-right: 0; }
+        .milestone.ms-last .milestone-label { text-align: right; }
+        /* Times too close to share a row drop to a lower row (layoutMilestones()); their
+           mark reaches up to the bar. Text sits on the card colour so a mark never runs through it. */
+        .milestone-time, .milestone-label { position: relative; z-index: 1; background: var(--surface); }
+        .milestone[data-lane] { padding-top: 9px; }
+        .milestone[data-lane] .milestone-dot { position: absolute; left: 50%; top: var(--up); height: calc(6px - var(--up)); margin: 0; }
+        .milestone.ms-first[data-lane] .milestone-dot { left: 0; }
+        .milestone.ms-last[data-lane] .milestone-dot { left: auto; right: 0; }
+        /* Words too wide for their block are left out (the block's tooltip keeps them) */
+        .gantt-seg > span.no-fit { display: none; }
 
         /* ── Gantt legend ── */
         .gantt-legend {
@@ -779,6 +780,8 @@ $difficulty_labels = [
             }
             .milestone-time { font-size: 0.85rem; min-width: 70px; }
             .milestone-label { font-size: 0.78rem; color: var(--ink-3); white-space: nowrap; }
+            .milestone-time, .milestone-label { background: none; text-align: left !important; }
+            .milestone.ms-first, .milestone.ms-last { align-items: center; }
 
             /* Hide cell carrier toggles on mobile */
             .map-cell-section { display: none !important; }
@@ -929,33 +932,33 @@ $difficulty_labels = [
     <div>
         <div class="gantt-bar">
             <?php if ($drive_pct > 0): ?>
-            <div class="gantt-seg seg-drive" style="flex: <?= $drive_pct ?>;">
+            <div class="gantt-seg seg-drive" style="flex: <?= $drive_pct ?>;" title="Drive: <?= formatTime($gantt_drive) ?>">
                 <span class="seg-label">Drive</span>
-                <span class="seg-time"><?= $gantt_drive ?>m</span>
+                <span class="seg-time"><?= formatTime($gantt_drive) ?></span>
             </div>
             <?php endif; ?>
             <?php if ($hike_up_pct > 0): ?>
-            <div class="gantt-seg seg-hike-up" style="flex: <?= $hike_up_pct ?>;">
+            <div class="gantt-seg seg-hike-up" style="flex: <?= $hike_up_pct ?>;" title="Hike Up: <?= formatTime($hike_up_min) ?>">
                 <span class="seg-label">Hike Up</span>
-                <span class="seg-time"><?= $hike_up_min ?>m</span>
+                <span class="seg-time"><?= formatTime($hike_up_min) ?></span>
             </div>
             <?php endif; ?>
             <?php if ($activation_pct > 0): ?>
-            <div class="gantt-seg seg-radio" style="flex: <?= $activation_pct ?>;">
+            <div class="gantt-seg seg-radio" style="flex: <?= $activation_pct ?>;" title="Radio: <?= formatTime($activation_min) ?>">
                 <span class="seg-label">Radio</span>
-                <span class="seg-time"><?= $activation_min ?>m</span>
+                <span class="seg-time"><?= formatTime($activation_min) ?></span>
             </div>
             <?php endif; ?>
             <?php if ($hike_down_pct > 0): ?>
-            <div class="gantt-seg seg-hike-down" style="flex: <?= $hike_down_pct ?>;">
+            <div class="gantt-seg seg-hike-down" style="flex: <?= $hike_down_pct ?>;" title="Hike Down: <?= formatTime($hike_down_min) ?>">
                 <span class="seg-label">Hike Down</span>
-                <span class="seg-time"><?= $hike_down_min ?>m</span>
+                <span class="seg-time"><?= formatTime($hike_down_min) ?></span>
             </div>
             <?php endif; ?>
             <?php if ($drive_pct > 0): ?>
-            <div class="gantt-seg seg-drive-back" style="flex: <?= $drive_pct ?>;">
+            <div class="gantt-seg seg-drive-back" style="flex: <?= $drive_pct ?>;" title="Drive: <?= formatTime($gantt_drive) ?>">
                 <span class="seg-label">Drive</span>
-                <span class="seg-time"><?= $gantt_drive ?>m</span>
+                <span class="seg-time"><?= formatTime($gantt_drive) ?></span>
             </div>
             <?php endif; ?>
         </div>
@@ -976,8 +979,8 @@ $difficulty_labels = [
         if ($gantt_back_home_ts) { $m[] = [$cursor, date('g:i A', $gantt_back_home_ts), 'Home']; }
         ?>
         <div class="gantt-milestones-container">
-            <?php foreach ($m as $milestone): ?>
-            <div class="milestone" style="left: <?= min($milestone[0], 98) ?>%;">
+            <?php foreach ($m as $mi => $milestone): ?>
+            <div class="milestone<?= $mi === 0 ? ' ms-first' : ($mi === count($m) - 1 ? ' ms-last' : '') ?>" style="left: <?= min($milestone[0], 100) ?>%;">
                 <div class="milestone-dot"></div>
                 <div class="milestone-time"><?= $milestone[1] ?></div>
                 <div class="milestone-label"><?= $milestone[2] ?></div>
@@ -1594,5 +1597,36 @@ function openTrailheadDirections(lat, lng) {
 </div>
 
 <?php site_footer(); ?>
+<script>
+// Timeline: words too wide for their bar block are left out, and clock times that would
+// overlap their neighbour move down to the first row where they fit (same as Multi-Activate)
+function layoutMilestones() {
+    document.querySelectorAll('.gantt-seg > span').forEach(function (t) {
+        t.classList.remove('no-fit');
+        if (t.offsetWidth + 6 > t.parentElement.clientWidth) t.classList.add('no-fit');
+    });
+    var row = document.querySelector('.gantt-milestones-container');
+    if (!row) return;
+    var ms = Array.from(row.querySelectorAll('.milestone'));
+    ms.forEach(function (t) { t.style.top = ''; t.removeAttribute('data-lane'); t.style.removeProperty('--up'); });
+    row.style.height = '';
+    if (!ms.length || getComputedStyle(ms[0]).position !== 'absolute') return;  // phone list layout
+    var LANE = 36, GAP = 8, ends = [];
+    ms.forEach(function (t) {
+        var r = t.getBoundingClientRect();
+        var lane = ends.findIndex(function (e) { return r.left >= e + GAP; });
+        if (lane < 0) { lane = ends.length; ends.push(0); }
+        ends[lane] = r.right;
+        if (lane > 0) {
+            t.style.top = (lane * LANE) + 'px';
+            t.setAttribute('data-lane', lane);
+            t.style.setProperty('--up', (-lane * LANE) + 'px');
+        }
+    });
+    if (ends.length > 1) row.style.height = (ends.length * LANE + 14) + 'px';
+}
+window.addEventListener('load', layoutMilestones);
+window.addEventListener('resize', layoutMilestones);
+</script>
 </body>
 </html>

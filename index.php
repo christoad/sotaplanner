@@ -331,16 +331,18 @@ if (!empty($active_difficulties)) {
 if (!empty($active_statuses)) {
     // Build conditions for active statuses (at least one must match)
     $status_conditions = [];
+    // An activation this year wins over the stored status, same as the badge and row color
+    $act_this_yr = "(s.last_activated_date IS NOT NULL AND YEAR(s.last_activated_date) = YEAR(UTC_TIMESTAMP()))";
     
     if (in_array('ready', $active_statuses)) {
         // "Ready" includes: ready status + any previously-activated summit (re-eligible in a new year)
-        $status_conditions[] = "(s.status = 'ready' OR (s.status = 'activated' AND (s.last_activated_date IS NULL OR YEAR(CONVERT_TZ(s.last_activated_date, '+00:00', '+00:00')) < YEAR(UTC_TIMESTAMP()))))";
+        $status_conditions[] = "(s.status IN ('ready', 'activated') AND NOT $act_this_yr)";
     }
     if (in_array('needs-research', $active_statuses)) {
-        $status_conditions[] = "s.status IN ('nominated', 'researched')";
+        $status_conditions[] = "(s.status IN ('nominated', 'researched') AND NOT $act_this_yr)";
     }
     if (in_array('activated-this-year', $active_statuses)) {
-        $status_conditions[] = "(s.status = 'activated' AND YEAR(CONVERT_TZ(s.last_activated_date, '+00:00', '+00:00')) = YEAR(UTC_TIMESTAMP()))";
+        $status_conditions[] = $act_this_yr;
     }
     
     if (!empty($status_conditions)) {
@@ -619,8 +621,8 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
     ]);
 
     $onclick = $nested
-        ? "window.location='summit_detail.php?id={$summit['id']}&group={$current_group['id']}'"
-        : "handleRowClick(event, {$summit['id']}, {$current_group['id']})";
+        ? "window.location=" . htmlspecialchars(json_encode(summitUrl($summit['sota_ref']))) . ""
+        : "handleRowClick(event, {$summit['id']}, " . htmlspecialchars(json_encode(summitUrl($summit['sota_ref']))) . ")";
     $row_attrs = $nested ? ' data-multi-group="' . (int)$multi_group_id . '"' : '';
     ?>
     <tr class="<?= trim($row_class) ?>" data-summit-id="<?= $summit['id'] ?>" onclick="<?= $onclick ?>"<?= $row_attrs ?>>
@@ -628,7 +630,7 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
             <input type="checkbox" class="row-select" aria-label="Select <?= htmlspecialchars($summit['name'] ?? 'summit') ?>" data-id="<?= $summit['id'] ?>" onchange="toggleRowSelect(<?= $summit['id'] ?>, this.checked)">
         </td>
         <td class="td-main" onclick="event.stopPropagation()">
-            <a href="summit_detail.php?id=<?= $summit['id'] ?>&group=<?= $current_group['id'] ?>" style="text-decoration:none">
+            <a href="<?= htmlspecialchars(summitUrl($summit['sota_ref'])) ?>" style="text-decoration:none">
                 <?php if ($route_order): ?><span class="route-order-chip"><?= $route_order ?></span><?php endif; ?>
                 <div class="summit-name"><?= htmlspecialchars($summit['name']) ?></div>
                 <div class="summit-ref"><?= htmlspecialchars($summit['sota_ref']) ?></div>
@@ -704,16 +706,16 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
         </td>
         <td class="td-status">
             <?php $dr_pill = $GLOBALS['dr_verify'][$summit['id']] ?? null;
-                  if ($dr_pill && in_array($summit['status'], ['nominated', 'researched', 'ready', 'activated'], true) && !($summit['status'] === 'activated' && $activated_this_year)): ?>
+                  if ($activated_this_year): ?>
+                <span class="badge badge-activated">Activated <?= date('Y', strtotime($summit['last_activated_date'])) ?></span>
+            <?php elseif ($dr_pill && in_array($summit['status'], ['nominated', 'researched', 'ready', 'activated'], true)): ?>
                 <?php if ($dr_pill === 'verify'): ?>
                 <span class="badge badge-verify" title="The track in use is a route SOTAplanner found. Nobody has hiked it yet, so check it before you go.">Verify</span>
                 <?php else: ?>
                 <span class="badge badge-pick" title="Routes were found for this summit. Open it to pick one.">Pick route</span>
                 <?php endif; ?>
             <?php elseif ($summit['status'] === 'activated'): ?>
-                <?php if ($activated_this_year): ?>
-                    <span class="badge badge-activated">Activated <?= date('Y', strtotime($summit['last_activated_date'])) ?></span>
-                <?php elseif ($row_class !== '' && strpos($row_class, 'row-ready') !== false): ?>
+                <?php if ($row_class !== '' && strpos($row_class, 'row-ready') !== false): ?>
                     <span class="badge badge-ready">Ready</span>
                 <?php else: ?>
                     <span class="badge badge-nominated">Needs Research</span>
@@ -771,7 +773,7 @@ foreach ($summits as $sm) {
         'hike'     => $hike_min > 0 ? formatTime($hike_min) : null,
         'points'   => (int)($sm['points'] ?? 0),
         'badge'    => $badge,
-        'url'      => "summit_detail.php?id={$sm['id']}&group={$current_group['id']}",
+        'url'      => summitUrl($sm['sota_ref']),
         'path'     => extractGpxPath($sm['gpx_file_path'] ?? null),
     ];
 }
@@ -2484,7 +2486,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
         }
     }
 
-    function handleRowClick(event, summitId, groupId) {
+    function handleRowClick(event, summitId, url) {
         if (selectMode) {
             event.stopPropagation();
             const cb = document.querySelector('.row-select[data-id="' + summitId + '"]');
@@ -2494,7 +2496,7 @@ $from_pin_json = json_encode($from_pin, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | 
             }
             return;
         }
-        window.location = 'summit_detail.php?id=' + summitId + '&group=' + groupId;
+        window.location = url;
     }
 
     // ── Summit search (header box + phone box): filters the list by name or SOTA reference ──

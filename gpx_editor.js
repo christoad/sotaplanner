@@ -82,7 +82,7 @@
     if (i < 0 || i >= hist.length || busyCount) return;
     hIdx = i; segs = clone(hist[i].segs); clearTransient(); changed();
   }
-  const undo = () => jumpTo(hIdx - 1);
+  const undo = () => { if (!fixUndo()) jumpTo(hIdx - 1); };
   const redo = () => jumpTo(hIdx + 1);
   const isDirty = () => hist[hIdx] !== savedEntry;
 
@@ -228,12 +228,9 @@
     }
   }
   map.on('moveend zoomend', () => { renderPoints(); });
-  function togglePoints() {
-    showPoints = !showPoints;
-    $('btnPoints').classList.toggle('on', showPoints);
-    renderPoints(); setHint();
-  }
-  $('btnPoints').addEventListener('click', togglePoints);
+  function togglePoints() { $('lyrPoints').checked = !$('lyrPoints').checked; setPoints(); }
+  function setPoints() { showPoints = $('lyrPoints').checked; renderPoints(); setHint(); }
+  $('lyrPoints').addEventListener('change', setPoints);
   let guideSegs = null;   // "Draw a new track": the track in use, shown as the guide line
   function renderGhost() {
     ghostLayer.clearLayers();
@@ -377,6 +374,8 @@
     const r = await routeVia([a, b]);
     busy(false);
     if (!r.ok || !r.pts.length) return { pts: straight(a, b), snapped: false, error: r.error || 'No route' };
+    // Both ends off the trail: walking to the trail and back off it is longer than going straight
+    if (dist(a, r.pts[0]) + dist(r.pts[r.pts.length - 1], b) >= dist(a, b)) return { pts: straight(a, b), snapped: false, offTrail: true };
     let pts = r.pts;
     if (dist(pts[0], a) < 3) pts = pts.slice(1);
     if (!pts.length || dist(pts[pts.length - 1], b) > 20) pts = pts.concat(straight(pts.length ? pts[pts.length - 1] : a, b));
@@ -391,9 +390,9 @@
     move: '',
     draw: '',
     erase: 'Press and drag over the track to erase. Hold Space to pan.',
-    crop: 'Drag the handles on the bar above the elevation profile to trim the start or end.',
+    crop: 'Drag the handles on the bar above the elevation profile, or click the track, to trim the start or end.',
     fix: '',
-    tools: 'Track tools are in the panel on the right.',
+    tools: 'Track tools are in the options panel.',
   };
   function setHint() {
     let h = HINTS[tool];
@@ -430,7 +429,8 @@
     $('toolPanel').scrollIntoView({ block: 'nearest' });
     $('profWrap').classList.toggle('cropping', t === 'crop');
     setCursor();
-    if (t === 'crop') cropEnter(); else drawProfile();
+    if (t === 'crop') { if (segs.length) fitTrack(); cropEnter(); } else drawProfile();   // whole track in view, so the handles never pan the map
+    cropCoach();
     if (t === 'tools') simplifyPreview();
     renderAnchor(); renderPoints(); setHint(); renderSel();
   }
@@ -499,6 +499,7 @@
       }
     } else if (tool === 'erase' && segs.length) {
       g = { kind: 'erase', marked: new Set() };
+      $('brush').style.display = 'block'; moveBrush(evPoint(e));   // touch has no hover, so show the circle here
       eraseAt(g, ll);
     }
     if (!g) return;
@@ -564,6 +565,7 @@
       overlayLayer.removeLayer(g.line);
       fixAddDrawn(g.moved ? g.pts : [g.pts[0]]);
     } else if (g.kind === 'erase') {
+      if (e.type === 'touchend') $('brush').style.display = 'none';
       const marked = g.marked;
       enqueue(() => finishErase(marked));
     } else if (g.kind === 'lasso') {
@@ -619,6 +621,7 @@
     if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest && e.target.closest('.crop-grip')) return;   // arrow keys belong to the crop handle
     if (e.code === 'Space') {
+      if (e.target.matches && e.target.matches('button:focus-visible, a:focus-visible, summary:focus-visible')) return;   // keyboard users press buttons with Space
       if (!spaceDown) { spaceDown = true; wrap.classList.add('space-pan'); $('brush').style.display = 'none'; }
       e.preventDefault(); return;
     }
@@ -765,6 +768,10 @@
       enqueue(() => drawClick(target));
     } else if (tool === 'fix' && fix.b == null) {
       enqueue(() => fixClick(e.latlng));
+    } else if (tool === 'crop' && cropFlat.length > 1) {   // click the track: the nearer handle jumps there
+      const h = nearestFlatIndex(e.latlng);
+      if (h.k < 0 || h.px > 20) { toast('Click on the track itself, or drag the handles on the bar above the profile'); return; }
+      cropSet(Math.abs(h.k - cropA) <= Math.abs(h.k - cropB) ? 0 : 1, h.k, true);
     } else if (tool === 'select' && sel) {
       sel = null; renderPoints(); renderSel();
     }
@@ -781,7 +788,7 @@
     const r = await pathBetween(a, b, drawSnap());
     await fillElevations(r.pts);
     addPoints(r.pts, false);
-    if (drawSnap() && !r.snapped) toast('No trail connects there, so a straight line was drawn.');
+    if (drawSnap() && !r.snapped) toast(r.offTrail ? 'Both points are off the trail, so a straight line was drawn.' : 'No trail connects there, so a straight line was drawn.');
     else if (r.snapped) {
       const straightD = dist(a, b), routeD = pathLen([a].concat(r.pts));
       if (straightD > 40 && routeD > Math.max(3 * straightD, straightD + 300)) {
@@ -905,8 +912,16 @@
     cropHandles = [hA, hB];
     cropUpdate(true);
   }
+  // Callout pointing at the handles, until one is moved for the first time
+  let cropCoached = false;
+  function cropCoach() {
+    const on = tool === 'crop' && !cropCoached && cropFlat.length > 1;
+    $('mapWrap').classList.toggle('coaching', on);
+    $('profWrap').classList.toggle('coaching', on);
+  }
   function cropSet(which, k, moveHandles) {
     if (cropFlat.length < 2 || k < 0) return;
+    if (!cropCoached) { cropCoached = true; cropCoach(); }
     if (which === 0) cropA = Math.max(0, Math.min(k, cropB - 1));
     else cropB = Math.min(cropFlat.length - 1, Math.max(k, cropA + 1));
     cropUpdateSoon(moveHandles);
@@ -1006,7 +1021,7 @@
   // trails, a straight line, or a path the user draws (clicks and/or drags) from A to B (blue).
   let fix, fixSeq = 0;
   function fixReset() {
-    fix = { a: null, b: null, id: ++fixSeq, mode: 'trail', route: null, routeErr: null, routing: false, drawPts: [], oldD: 0 };
+    fix = { a: null, b: null, id: ++fixSeq, mode: 'trail', route: null, routeErr: null, routing: false, drawPts: [], strokes: [], oldD: 0 };
     if (!$('fixChoose')) return;
     $('fixChoose').style.display = 'none'; $('fixCancelOnly').style.display = 'none';
     $('fixInfo').textContent = 'Step 1: click the start of the bad part.';
@@ -1024,13 +1039,7 @@
     const h = nearestFlatIndex(ll);
     if (h.k < 0 || h.px > 20) { toast('Click on the track itself'); return; }
     const f = flat();
-    if (fix.a == null) {
-      fix.a = h.k;
-      L.circleMarker([f[h.k].p[0], f[h.k].p[1]], { radius: 7, color: '#fff', weight: 2, fillColor: SEL_COLOR, fillOpacity: 1, interactive: false }).addTo(overlayLayer);
-      $('fixInfo').textContent = 'Step 2: click the end of the bad part.';
-      $('fixCancelOnly').style.display = '';
-      setHint(); return;
-    }
+    if (fix.a == null) { fixSetA(h.k); return; }
     if (h.k === fix.a) return;
     fix.b = h.k;
     if (fix.a > fix.b) { const t = fix.a; fix.a = fix.b; fix.b = t; }
@@ -1054,6 +1063,24 @@
     } else fix.route = r.pts;
     fixPreview();
   }
+  function fixSetA(k) {
+    const p = flat()[k].p;
+    fix.a = k;
+    L.circleMarker([p[0], p[1]], { radius: 7, color: '#fff', weight: 2, fillColor: SEL_COLOR, fillOpacity: 1, interactive: false }).addTo(overlayLayer);
+    $('fixInfo').textContent = 'Step 2: click the end of the bad part.';
+    $('fixCancelOnly').style.display = '';
+    setHint(); updateButtons();
+  }
+  // Undo inside a fix that is not applied yet: last drawn stroke, then the second click, then the first
+  function fixUndo() {
+    if (tool !== 'fix' || fix.a == null || busyCount) return false;
+    if (fix.mode === 'draw' && fix.strokes.length) { fix.drawPts.length = fix.strokes.pop(); fixPreview(); return true; }
+    const a = fix.b != null ? fix.a : null;
+    clearTransient();
+    if (a != null) fixSetA(a);
+    setCursor(); setHint(); updateButtons();
+    return true;
+  }
   function setFixMode(m) {
     fix.mode = m;
     document.querySelectorAll('#fixModeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
@@ -1063,6 +1090,7 @@
   }
   document.querySelectorAll('#fixModeSeg button').forEach((b) => b.addEventListener('click', () => { if (fix.b != null) setFixMode(b.dataset.mode); }));
   function fixAddDrawn(lls) {
+    fix.strokes.push(fix.drawPts.length);
     for (const ll of lls) {
       const p = pt(ll.lat, ll.lng, null);
       const last = fix.drawPts[fix.drawPts.length - 1];
@@ -1215,7 +1243,7 @@
         keepFlatRange(r[0], r[1]); commit('Cropped the track'); return; }
       case 'crop-reset': cropEnter(); return;
       case 'fix-apply': return enqueue(() => fixApply());
-      case 'fix-clear-draw': fix.drawPts = []; fixPreview(); return;
+      case 'fix-clear-draw': fix.drawPts = []; fix.strokes = []; fixPreview(); return;
       case 'fix-cancel': clearTransient(); setCursor(); setHint(); return;
       case 'reverse': if (!segs.length) return;
         segs = segs.reverse().map((s) => s.reverse()); commit('Reversed direction'); return;
@@ -1310,7 +1338,7 @@
   }
   function updateButtons() {
     const b = busyCount > 0;
-    $('btnUndo').disabled = b || hIdx <= 0;
+    $('btnUndo').disabled = b || (hIdx <= 0 && !(tool === 'fix' && fix.a != null));
     $('btnRedo').disabled = b || hIdx >= hist.length - 1;
     $('btnSave').disabled = b || !isDirty() || totalPoints() < 2;
     $('btnDownload').disabled = totalPoints() < 2;

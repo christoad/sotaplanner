@@ -100,10 +100,11 @@ function sharePublicSummitByRef(PDO $db, string $ref): ?array {
     return $s;
 }
 
+/** Full public address of a summit (https://sotaplanner.com/summits/W6/SD-459), for Share buttons and page tags. */
 function shareUrl(string $slug): string {
     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $dir = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/');
-    return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'sotaplanner.com') . $dir . '/s/' . $slug;
+    $ref = shareParseRef($slug);
+    return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'sotaplanner.com') . ($ref ? summitUrl($ref) : appBasePath() . 's/' . $slug);
 }
 
 /** A dashboard of this callsign that already contains the SOTA ref: [id, planning_group_id] or null. */
@@ -165,6 +166,7 @@ function importSharedSummitIntoGroup(PDO $db, string $ref, int $target_group_id)
         _import_copy_gpx($db, (int)$pub['id'], $source_group, $new_id, $target_group_id);
     }
     _link_global_gpx($db, $new_id, $target_group_id, $pub['sota_ref']);
+    _mark_known_drive_up($db, $new_id);
     _maybe_set_researched($db, $new_id);
 
     return $new_id;

@@ -8,7 +8,6 @@
  *
  *   GET  load       current track as segments, plus saved versions
  *   POST route      {from:[lat,lon], to:[lat,lon], via:[[lat,lon],...]} route along trails (BRouter)
- *   POST elevation  {lats:[...], lons:[...]} up to 100 terrain elevations (Open-Meteo)
  *   GET  parking    OSM parking lots and trailheads near the summit
  *   POST save       {segs, use_for_planning, set_start}
  *   POST restore    {version, use_for_planning}
@@ -98,15 +97,6 @@ switch ($action) {
         $r = brouter_route($clean, 'hiking-mountain');
         if (!$r['ok']) ge_out(['ok' => false, 'error' => $r['error']]);
         ge_out(['ok' => true, 'coords' => $r['coords'], 'distance_m' => $r['distance_m']]);
-    }
-
-    case 'elevation': {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') ge_out(['ok' => false, 'error' => 'POST only'], 405);
-        $lats = $in['lats'] ?? []; $lons = $in['lons'] ?? [];
-        if (!is_array($lats) || !is_array($lons) || count($lats) !== count($lons) || count($lats) > 100) {
-            ge_out(['ok' => false, 'error' => 'Send up to 100 points'], 400);
-        }
-        ge_out(ge_elevations($lats, $lons));
     }
 
     case 'parking': {

@@ -134,62 +134,8 @@ function import_sotamaps_track(PDO $db, string $sota_ref): array {
     }
 
     try {
-        $stmt = $db->prepare("
-            INSERT INTO global_gpx_tracks (
-                sota_ref, filename, file_path, source, source_callsign, source_track_title,
-                total_distance, max_elevation, min_elevation, elevation_gain, elevation_loss,
-                num_points, summit_lat, summit_lon, trailhead_lat, trailhead_lon, sotamaps_track_count
-            ) VALUES (?, ?, ?, 'sotamaps', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->execute([
-            $sota_ref, $filename, $filepath,
-            $best['callsign'] ?? '', $best['track_title'] ?? $sota_ref,
-            $gpx_stats['total_distance'], $gpx_stats['max_elevation'], $gpx_stats['min_elevation'],
-            $gpx_stats['elevation_gain'], $gpx_stats['elevation_loss'],
-            $gpx_stats['num_points'], $gpx_stats['summit_lat'], $gpx_stats['summit_lon'],
-            null, null, count($data),
-        ]);
-
-        // Retroactively backfill existing summit rows that have no GPX track
-        $need = $db->prepare("
-            SELECT s.id, s.planning_group_id
-            FROM summits s
-            WHERE s.sota_ref = ?
-              AND NOT EXISTS (SELECT 1 FROM gpx_tracks g WHERE g.summit_id = s.id)
-        ");
-        $need->execute([$sota_ref]);
-        $backfill = 0;
-        $ins = $db->prepare("
-            INSERT IGNORE INTO gpx_tracks (
-                summit_id, planning_group_id, filename, file_path,
-                total_time, hiking_time, activation_time, rest_break_time,
-                total_distance, hiking_distance, max_elevation, min_elevation,
-                elevation_gain, elevation_loss, avg_speed, hiking_speed,
-                num_points, summit_lat, summit_lon, using_api,
-                activation_zone_polygon, activation_zone_method,
-                use_for_hike_time, use_for_elevation, from_global_library
-            ) VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, 0, NULL, 'none', 0, 1, 1)
-        ");
-        $upd = $db->prepare("
-            UPDATE summits
-            SET hike_distance_mi       = COALESCE(hike_distance_mi, ?),
-                hike_elevation_gain_ft = COALESCE(hike_elevation_gain_ft, ?)
-            WHERE id = ?
-        ");
-        $dist_mi = round($gpx_stats['total_distance'] * 2 * 0.621371, 2);
-        $gain_ft = round($gpx_stats['elevation_gain'] * 3.28084);
-        foreach ($need->fetchAll() as $s) {
-            $ins->execute([
-                $s['id'], $s['planning_group_id'], $filename, $filepath,
-                $gpx_stats['total_distance'], $gpx_stats['total_distance'],
-                $gpx_stats['max_elevation'], $gpx_stats['min_elevation'],
-                $gpx_stats['elevation_gain'], $gpx_stats['elevation_loss'],
-                $gpx_stats['num_points'], $gpx_stats['summit_lat'], $gpx_stats['summit_lon'],
-            ]);
-            $upd->execute([$dist_mi, $gain_ft, $s['id']]);
-            $backfill++;
-        }
-
+        $backfill = global_gpx_add($db, $sota_ref, $filename, $filepath, $gpx_stats, 'sotamaps',
+            $best['callsign'] ?? '', $best['track_title'] ?? $sota_ref, count($data));
         _record_gpx_checked($db, $sota_ref, count($data));
 
         return [
@@ -207,6 +153,65 @@ function import_sotamaps_track(PDO $db, string $sota_ref): array {
         @unlink($filepath);
         return ['status' => 'error', 'msg' => 'DB error: ' . $e->getMessage()];
     }
+}
+
+/**
+ * Add one analyzed track to the global library and link it to every dashboard copy of the summit
+ * that has no GPX track yet. Shared by the SOTA Maps import and contributed tracks (source 'contrib',
+ * e.g. AA6XA's CalTopo tracks). Returns the backfill count.
+ */
+function global_gpx_add(PDO $db, string $sota_ref, string $filename, string $filepath, array $gpx_stats,
+                        string $source, string $callsign, string $title, ?int $sotamaps_count): int {
+    $cols = "sota_ref, filename, file_path, source, source_callsign, source_track_title,
+             total_distance, max_elevation, min_elevation, elevation_gain, elevation_loss,
+             num_points, summit_lat, summit_lon, trailhead_lat, trailhead_lon, sotamaps_track_count";
+    $vals = [$sota_ref, $filename, $filepath, $source, $callsign, $title,
+             $gpx_stats['total_distance'], $gpx_stats['max_elevation'], $gpx_stats['min_elevation'],
+             $gpx_stats['elevation_gain'], $gpx_stats['elevation_loss'],
+             $gpx_stats['num_points'], $gpx_stats['summit_lat'], $gpx_stats['summit_lon'],
+             null, null, $sotamaps_count];
+    $db->prepare("INSERT INTO global_gpx_tracks ($cols) VALUES (" . implode(',', array_fill(0, count($vals), '?')) . ")")->execute($vals);
+
+    // Retroactively backfill existing summit rows that have no GPX track
+    $need = $db->prepare("
+        SELECT s.id, s.planning_group_id
+        FROM summits s
+        WHERE s.sota_ref = ?
+          AND NOT EXISTS (SELECT 1 FROM gpx_tracks g WHERE g.summit_id = s.id)
+    ");
+    $need->execute([$sota_ref]);
+    $backfill = 0;
+    $ins = $db->prepare("
+        INSERT IGNORE INTO gpx_tracks (
+            summit_id, planning_group_id, filename, file_path,
+            total_time, hiking_time, activation_time, rest_break_time,
+            total_distance, hiking_distance, max_elevation, min_elevation,
+            elevation_gain, elevation_loss, avg_speed, hiking_speed,
+            num_points, summit_lat, summit_lon, using_api,
+            activation_zone_polygon, activation_zone_method,
+            use_for_hike_time, use_for_elevation, from_global_library
+        ) VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, 0, NULL, 'none', 0, 1, 1)
+    ");
+    $upd = $db->prepare("
+        UPDATE summits
+        SET hike_distance_mi       = COALESCE(hike_distance_mi, ?),
+            hike_elevation_gain_ft = COALESCE(hike_elevation_gain_ft, ?)
+        WHERE id = ?
+    ");
+    $dist_mi = round($gpx_stats['total_distance'] * 2 * 0.621371, 2);
+    $gain_ft = round($gpx_stats['elevation_gain'] * 3.28084);
+    foreach ($need->fetchAll() as $s) {
+        $ins->execute([
+            $s['id'], $s['planning_group_id'], $filename, $filepath,
+            $gpx_stats['total_distance'], $gpx_stats['total_distance'],
+            $gpx_stats['max_elevation'], $gpx_stats['min_elevation'],
+            $gpx_stats['elevation_gain'], $gpx_stats['elevation_loss'],
+            $gpx_stats['num_points'], $gpx_stats['summit_lat'], $gpx_stats['summit_lon'],
+        ]);
+        $upd->execute([$dist_mi, $gain_ft, $s['id']]);
+        $backfill++;
+    }
+    return $backfill;
 }
 
 function _record_gpx_checked(PDO $db, string $sota_ref, int $tracks_found): void {

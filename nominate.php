@@ -41,6 +41,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
     $location  = trim($_GET['location'] ?? '');
     $radius_mi = max(1, min(300, (float)($_GET['radius_mi'] ?? 25)));
     $min_pts   = max(1, min(10, (int)($_GET['min_pts'] ?? 1)));
+    $access    = $_GET['access'] ?? 'all';   // all | drive | hike
 
     // Direct lat/lng from dashboard map (bypasses geocoding)
     $direct_lat = isset($_GET['lat']) ? (float)$_GET['lat'] : null;
@@ -77,6 +78,19 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
 
     if (isset($summits['_no_cache']))   { echo json_encode(['error' => 'Summit cache not built. Contact admin.']); exit; }
     if (isset($summits['_no_latlon'])) { echo json_encode(['error' => 'Area search requires a cache rebuild, please contact the site admin.']); exit; }
+
+    // Drive-up = on the drive-up list or marked Drive-up on any dashboard. Short library tracks
+    // are not used as a guess: in the Alps they are often walks from a cable car station.
+    if (($access === 'drive' || $access === 'hike') && $summits) {
+        $refs = array_column($summits, 'ref');
+        $pl   = implode(',', array_fill(0, count($refs), '?'));
+        $st   = $db->prepare("SELECT sota_ref FROM summits WHERE difficulty = 'drive-up' AND sota_ref IN ($pl)
+                              UNION SELECT sota_ref FROM drive_up_summits WHERE sota_ref IN ($pl)");
+        $st->execute(array_merge($refs, $refs));
+        $drive = array_flip($st->fetchAll(PDO::FETCH_COLUMN));
+        $want_drive = $access === 'drive';
+        $summits = array_values(array_filter($summits, fn($s) => isset($drive[$s['ref']]) === $want_drive));
+    }
 
     // Flag summits already in this group
     if ($summits && $current_group) {
@@ -193,6 +207,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'nominate_one') {
         $summit_id = (int)$db->lastInsertId();
         _set_activation_count($db, $summit_id, $sd);
         _link_global_gpx($db, $summit_id, $current_group['id'], $sota_ref);
+        _mark_known_drive_up($db, $summit_id);
         _maybe_set_researched($db, $summit_id);
     }
 
@@ -247,9 +262,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'nominate_one') {
         if (!empty($member_acts)) {
             $newest   = $member_acts[0];
             $new_date = date('Y-m-d', strtotime($newest['date']));
-            $db->prepare("UPDATE summits SET last_activated_date = ?, activated_by = ?, status = 'activated'
-                          WHERE id = ? AND (last_activated_date IS NULL OR last_activated_date < ?)")
-               ->execute([$new_date, $newest['callsign'], $summit_id, $new_date]);
+            markSummitActivated($db, $summit_id, $new_date, $newest['callsign']);
             $last_activated_date = $new_date;
             $last_activated_by   = $newest['callsign'];
             $activated_this_year = (substr($new_date, 0, 4) === gmdate('Y'));
@@ -458,6 +471,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                 $summit_id = $db->lastInsertId();
                 _set_activation_count($db, (int)$summit_id, $summit_data);
                 _link_global_gpx($db, $summit_id, $current_group['id'], $sota_ref);
+                _mark_known_drive_up($db, $summit_id);
                 _maybe_set_researched($db, $summit_id);
                 $new_ids[] = $summit_id;
                 $succeeded++;
@@ -512,7 +526,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                 $existing = $stmt->fetch();
 
                 if ($existing) {
-                    header("Location: summit_detail.php?id=" . $existing['id'] . "&group=" . $current_group['id']);
+                    header("Location: " . summitUrl($sota_ref, $current_group['id']));
                     exit;
                 }
 
@@ -599,8 +613,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                         _link_global_gpx($db, $summit_id, $current_group['id'], $sota_ref);
                     }
 
+                    _mark_known_drive_up($db, $summit_id);
+
                     _maybe_set_researched($db, $summit_id);
-                    header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . "&shared_data=1");
+                    header("Location: " . summitUrl($sota_ref, $current_group['id'], "shared_data=1"));
                     exit;
                 } else {
                     $stmt->execute([
@@ -669,6 +685,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
                     }
 
                     _link_global_gpx($db, $summit_id, $current_group['id'], $sota_ref);
+                    _mark_known_drive_up($db, $summit_id);
                     _maybe_set_researched($db, $summit_id);
 
                     $gpx_chk = $db->prepare("SELECT id FROM gpx_tracks WHERE summit_id = ? LIMIT 1");
@@ -677,7 +694,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
 
                     logActivity($db, 'Summit nominated', $sota_ref, $summit_data['name'] ?? '', $current_group['name'] ?? '');
                     $qs = $has_gpx ? '&nominated=1' : '&nominated=1&fetch_gpx=1';
-                    header("Location: summit_detail.php?id=" . $summit_id . "&group=" . $current_group['id'] . $qs);
+                    header("Location: " . summitUrl($sota_ref, $current_group['id'], $qs));
                     exit;
                 }
             } catch (PDOException $e) {
@@ -1215,6 +1232,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nominate'])) {
             </select>
           </div>
           <div>
+            <label class="form-label" for="area_access">Access</label>
+            <select class="form-input" id="area_access" style="width:auto;">
+              <option value="all">Hikes + drive-ups</option>
+              <option value="drive">Drive-ups only</option>
+              <option value="hike">Hikes only</option>
+            </select>
+          </div>
+          <div>
             <button type="button" class="btn btn-primary" id="area_search_btn" style="width:auto;" onclick="doAreaSearch()">Search</button>
           </div>
         </div>
@@ -1372,7 +1397,7 @@ function searchAtLatLng(lat, lng) {
     const btn = document.getElementById('area_search_btn');
     resultsDiv.innerHTML = '<div class="search-status">Searching…</div>';
     btn.disabled = true;
-    fetch('nominate.php?action=radius_search&lat=' + lat + '&lng=' + lng + '&radius_mi=' + radius_mi.toFixed(2) + '&min_pts=' + minPts)
+    fetch('nominate.php?action=radius_search&lat=' + lat + '&lng=' + lng + '&radius_mi=' + radius_mi.toFixed(2) + '&min_pts=' + minPts + '&access=' + document.getElementById('area_access').value)
         .then(function(r) { return r.json(); })
         .then(function(data) {
             btn.disabled = false;
@@ -2057,7 +2082,7 @@ function doAreaSearch() {
     resultsDiv.innerHTML = '<div class="search-status">Searching…</div>';
     btn.disabled = true;
 
-    fetch('nominate.php?action=radius_search&location=' + encodeURIComponent(location) + '&radius_mi=' + radius_mi.toFixed(2) + '&min_pts=' + minPts)
+    fetch('nominate.php?action=radius_search&location=' + encodeURIComponent(location) + '&radius_mi=' + radius_mi.toFixed(2) + '&min_pts=' + minPts + '&access=' + document.getElementById('area_access').value)
         .then(r => r.json())
         .then(data => {
             btn.disabled = false;
@@ -2084,7 +2109,7 @@ function renderAreaResults(data) {
 
     if (summits.length === 0) {
         const r = useMetric ? (data.radius * 1.60934).toFixed(0) : data.radius.toFixed(0);
-        resultsDiv.innerHTML = '<div class="search-status">No summits found within ' + r + ' ' + unitsLabel + ' of <strong>' + escHtml(data.label) + '</strong>. Try a larger radius or fewer point filters.</div>';
+        resultsDiv.innerHTML = '<div class="search-status">No summits found within ' + r + ' ' + unitsLabel + ' of <strong>' + escHtml(data.label) + '</strong>. ' + (document.getElementById('area_access').value === 'drive' ? 'Drive-ups only lists summits SOTAplanner knows you can drive to; try a larger radius or Hikes + drive-ups.' : 'Try a larger radius or fewer filters.') + '</div>';
         return;
     }
 

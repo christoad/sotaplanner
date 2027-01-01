@@ -12,6 +12,14 @@ Questions to settle first:
 
 Ask Chris before starting.
 
+## One address per summit: /summits/W6/SD-459 (branch `summit-urls`, 2026-12-28)
+
+Chris asked for SOTLAS-style addresses. `/summits/<ASSOC>/<REGION-NNN>` (any case, short numbers padded) goes to `summit_route.php` (`.htaccess` rule), which includes, without a redirect:
+- `summit_detail.php` when the signed-in viewer has the summit on a dashboard: `?dashboard=N` if given and allowed (Admin Mode too), else the current dashboard, else the dashboard with their newest `activity_log` row (Chris chose "most recent"; nothing records dashboard opens, so the last change made in it stands in), else the starred default (`sota_default_group` cookie), else the newest copy. It sets `$_GET['group']`, so the current dashboard switches as old `&group=` links did.
+- `summit_share.php` (public page) for everyone else, and its "not found" page for unknown designators.
+Check script: `bash research/summit_url_check.sh a` (14 checks, writes nothing). Build links with `summitUrl($ref, $group_id = null, $extra = '')` in `config.php` (adds `?dashboard=N` only when N is not the current dashboard; `$extra` like `"&saved=1"` or `"#gpx-card"`), never `summit_detail.php?id=` for a page view. `appBasePath()` gives the site folder (`/` or `/sotaplanner-a/`).
+Old addresses forward (302): `summit_detail.php?id=N` page views go to the summit's address (signed out or without access: the public page or the viewer's own copy); `/s/<slug>` and `summit_share.php?s=` go to `/summits/...`. Form posts and the summit page's background requests (`track_routes`, `track_points`, `track_download`) still use `summit_detail.php?id=N`: every form on the summit page has `action="summit_detail.php?id=N"`, so posts never depend on which copy the router would pick. The summit page has `<base href>` set to `appBasePath()`, so its relative links work at the deeper address; a link of only `#fragment` would go to the site root, so write in-page links with the full address (see Create Invite). Share button and page tags use `shareUrl()`, now the `/summits/` address. Multi-Activate and invite links are unchanged (Chris, 2026-12-28). Not converted, they forward: `admin_gpx_map.php`, `summit_gpx.php`.
+
 ## Public summit pages (shipped 2026-10-27)
 
 Every SOTA summit has a public, read-only page at `/s/<designator>` (for example `/s/w6-ct-012`), no login and no "share" step. Since 2026-11-21 links are the designator only (Chris: so people can type a link by hand); `shareMakeSlug()` ignores the name. Older links with a name part (`/s/w6-ct-012-waterman-mtn`) and short numbers (`/s/w6-ct-12`) still resolve. `.htaccess` holds the one rewrite rule; the app also answers at `summit_share.php?s=<slug>`.

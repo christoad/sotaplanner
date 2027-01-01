@@ -5,16 +5,16 @@
 // make a new one), walks new users through creating one (name + starting
 // address), and imports the route (see multi_import_lib.php).
 require_once 'config.php';
+require_once 'invite_lib.php';
 session_start();
 
-$multi_id = (int)($_GET['id'] ?? 0);
 $db = getDbConnection();
-$stmt = $db->prepare("SELECT id FROM multi_activations WHERE id = ?");
-$stmt->execute([$multi_id]);
-if (!$stmt->fetch()) {
+$row = multi_share_resolve($db);   // ?t=<token>, or ?id= for older routes
+if (!$row) {
     header('Location: ' . (getCurrentCallsign() ? 'index.php' : 'login.php'));
     exit;
 }
+$multi_id = (int)$row['id'];
 
 $_SESSION['pending_multi_import'] = $multi_id;
 unset($_SESSION['pending_multi_return']);
