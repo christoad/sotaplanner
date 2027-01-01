@@ -1,5 +1,6 @@
 /* Discovered routes panel on the summit page (discovered_routes_lib.php, dr_ui.js). Alpine Precision tokens. */
 .dr-panel {
+  scroll-margin-top: 72px; /* clear the sticky top bar when opened at #dr-panel */
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
   padding: 1rem 1.1rem; box-shadow: var(--shadow-sm); margin-bottom: 1rem;
 }
