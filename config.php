@@ -524,7 +524,7 @@ function getElevationUnit($units) {
  */
 function seasonalBonusText($bonus_points) {
     $pts = (int)$bonus_points;
-    return "+{$pts} seasonal bonus " . ($pts === 1 ? 'point' : 'points') . ". The season and dates are set by the summit's association.";
+    return "+{$pts} seasonal bonus, rules set by association";
 }
 
 /** True on the live site (sotaplanner.com). Staging and any other host are "dev mode":

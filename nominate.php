@@ -1826,7 +1826,7 @@ function escAttr(s)  { return String(s).replace(/'/g,"\\'").replace(/"/g,'&quot;
 
 // Mirrors seasonalBonusText() in config.php.
 function seasonalBonusText(bonus) {
-    return '+' + bonus + ' seasonal bonus ' + (bonus === 1 ? 'point' : 'points') + '. The season and dates are set by the summit\'s association.';
+    return '+' + bonus + ' seasonal bonus, rules set by association';
 }
 
 // ── Form submit validation ────────────────────────────────────────────────────

@@ -1365,7 +1365,7 @@ a:hover { text-decoration: underline; }
   <div class="stat-grid-4">
     <div class="stat-cell">
       <div class="stat-cell-label">Points</div>
-      <div class="stat-cell-val"><?= $total_points_sum ?: '—' ?><?php if ($total_bonus_sum): ?><span class="bonus-badge" title="+<?= $total_bonus_sum ?> seasonal bonus points from the summits on this route. The season and dates are set by each summit's association.">+<?= $total_bonus_sum ?></span><?php endif; ?></div>
+      <div class="stat-cell-val"><?= $total_points_sum ?: '—' ?><?php if ($total_bonus_sum): ?><span class="bonus-badge" title="+<?= $total_bonus_sum ?> seasonal bonus, rules set by association">+<?= $total_bonus_sum ?></span><?php endif; ?></div>
       <div class="stat-cell-sub"><?= count($stops) ?> summit<?= count($stops) !== 1 ? 's' : '' ?></div>
     </div>
     <div class="stat-cell">
