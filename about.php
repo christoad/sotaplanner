@@ -326,7 +326,7 @@ $bkey = defined('GOOGLE_MAPS_BROWSER_KEY') ? GOOGLE_MAPS_BROWSER_KEY : '';
         <ul class="credits-list">
             <li>
                 <a href="https://www.sota.org.uk/" target="_blank" rel="noopener">Summits on the Air (SOTA)</a>
-                <span class="credit-what">The worldwide summit list (including winter bonus points), SOTA account sign-in, SOTAwatch alerts, activation history, and the articles and links in Community Notes.</span>
+                <span class="credit-what">The worldwide summit list (including seasonal bonus points), SOTA account sign-in, SOTAwatch alerts, activation history, and the articles and links in Community Notes.</span>
             </li>
             <li>
                 <a href="https://www.sotamaps.org/" target="_blank" rel="noopener">SOTA Mapping Project (SOTAmaps)</a>
