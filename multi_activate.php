@@ -239,7 +239,7 @@ foreach ($summit_ids as $sid) {
         'id' => (int)$s['id'], 'name' => $s['name'], 'ref' => $s['sota_ref'],
         'points' => (int)$s['points'],
         'bonus' => (int)($s['bonus_points'] ?? 0),
-        'bonus_tip' => seasonalBonusText($s['bonus_points'] ?? 0),
+        'bonus_tip' => seasonalBonusText($s['bonus_points'] ?? 0, $s['sota_ref']),
         'difficulty' => $s['difficulty'], 'status' => $s['status'],
         'lat' => $lat, 'lng' => $lng,
         'summit_lat' => (float)$s['latitude'], 'summit_lng' => (float)$s['longitude'], 'elev_m' => (float)($s['elevation_m'] ?? 0),

@@ -27,6 +27,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'search') {
     if (isset($hits['_no_cache'])) {
         echo json_encode(['error' => 'Summit search cache not built yet. Please contact the site admin.']);
     } else {
+        foreach ($hits as &$h) if (!empty($h['bonus'])) $h['bonusTip'] = seasonalBonusText($h['bonus'], $h['ref']);
+        unset($h);
         echo json_encode($hits);
     }
     exit;
@@ -102,6 +104,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'radius_search') {
         foreach ($summits as &$s) $s['nominated'] = isset($nominated[$s['ref']]);
         unset($s);
     }
+    foreach ($summits as &$s) if (!empty($s['bonus'])) $s['bonusTip'] = seasonalBonusText($s['bonus'], $s['ref']);
+    unset($s);
 
     echo json_encode([
         'lat'     => $clat,
@@ -1633,7 +1637,7 @@ function renderResults(results, q) {
     let html = '<div class="search-count">' + results.length + ' summit' + (results.length !== 1 ? 's' : '') + ' found' + more + '</div>';
     results.forEach(s => {
         const alt = s.altFt ? (s.altFt.toLocaleString() + ' ft') : '';
-        const bonus = s.bonus ? '<span class="bonus-badge" data-tip="' + escAttr(seasonalBonusText(s.bonus)) + '">+' + s.bonus + '</span>' : '';
+        const bonus = s.bonus ? '<span class="bonus-badge" data-tip="' + escAttr(s.bonusTip || '') + '">+' + s.bonus + '</span>' : '';
         html += `<div class="result-item" onclick="selectSummit('${escAttr(s.ref)}','${escAttr(s.name)}')">
             <div>
                 <div class="result-name">${escHtml(s.name)}</div>
@@ -1824,10 +1828,6 @@ nominateMoreBtn.addEventListener('click', function() {
 function escHtml(s)  { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function escAttr(s)  { return String(s).replace(/'/g,"\\'").replace(/"/g,'&quot;'); }
 
-// Mirrors seasonalBonusText() in config.php.
-function seasonalBonusText(bonus) {
-    return '+' + bonus + ' seasonal bonus, rules set by association';
-}
 
 // ── Form submit validation ────────────────────────────────────────────────────
 document.getElementById('nominate-form').addEventListener('submit', function(e) {
@@ -2128,7 +2128,7 @@ function renderAreaResults(data) {
         html += '<div style="font-size:0.8375rem; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escHtml(s.name) + inGroup + '</div>';
         html += '<div style="font-family:var(--font-mono); font-size:0.72rem; color:var(--ink-3);">' + escHtml(s.ref) + '</div>';
         html += '</div>';
-        const bonusChip = s.bonus ? '<span class="bonus-badge" data-tip="' + escAttr(seasonalBonusText(s.bonus)) + '">+' + s.bonus + '</span>' : '';
+        const bonusChip = s.bonus ? '<span class="bonus-badge" data-tip="' + escAttr(s.bonusTip || '') + '">+' + s.bonus + '</span>' : '';
         html += '<div style="text-align:right; flex-shrink:0; font-size:0.775rem; line-height:1.4;">';
         html += '<div style="font-weight:700; color:var(--accent);">' + s.points + ' pt' + (s.points !== 1 ? 's' : '') + bonusChip + '</div>';
         html += '<div style="color:var(--ink-3);">' + dist + ' ' + unitsLabel + '</div>';

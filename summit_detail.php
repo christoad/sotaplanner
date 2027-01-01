@@ -1692,7 +1692,7 @@ if ($tl_show) {
       <div class="page-title"><?= htmlspecialchars($summit['name']) ?></div>
       <div class="page-subtitle">
         <?= htmlspecialchars($summit['region']) ?>
-        <?php if ($summit['points']): ?> &middot; <?= $summit['points'] ?> pts<?php if (!empty($summit['bonus_points'])): ?><span class="bonus-badge" data-tip="<?= htmlspecialchars(seasonalBonusText($summit['bonus_points'])) ?>">+<?= $summit['bonus_points'] ?></span><?php endif; ?><?php endif; ?>
+        <?php if ($summit['points']): ?> &middot; <?= $summit['points'] ?> pts<?php if (!empty($summit['bonus_points'])): ?><span class="bonus-badge" data-tip="<?= htmlspecialchars(seasonalBonusText($summit['bonus_points'], $summit['sota_ref'])) ?>">+<?= $summit['bonus_points'] ?></span><?php endif; ?><?php endif; ?>
         <?php
           $total_acts = isset($all_sota_activations) && is_array($all_sota_activations) ? count($all_sota_activations) : ($summit['activation_count'] ?? null);
           if ($total_acts !== null): ?> &middot; <span title="Total times SOTA records this summit as activated, by anyone"><?= (int)$total_acts ?> <?= (int)$total_acts === 1 ? 'activation' : 'activations' ?></span><?php endif; ?>
@@ -2530,7 +2530,7 @@ if ($tl_show) {
           <span class="info-val">
             <?= $summit['points'] ?> pts
             <?php if (!empty($summit['bonus_points'])): ?>
-                <span class="bonus-badge" data-tip="<?= htmlspecialchars(seasonalBonusText($summit['bonus_points'])) ?>">+<?= $summit['bonus_points'] ?></span>
+                <span class="bonus-badge" data-tip="<?= htmlspecialchars(seasonalBonusText($summit['bonus_points'], $summit['sota_ref'])) ?>">+<?= $summit['bonus_points'] ?></span>
             <?php endif; ?>
           </span>
         </div>

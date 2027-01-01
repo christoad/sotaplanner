@@ -517,16 +517,6 @@ function getElevationUnit($units) {
     return $units === 'metric' ? 'm' : 'ft';
 }
 
-/**
- * Tooltip text for a summit's seasonal bonus badge. SOTA's summit list gives the points but not
- * the season: each association sets winter or summer and the dates per region in its own ARM
- * (e.g. W6 deserts CD/ND/SD are a summer bonus), so we don't guess dates. Mirrored in nominate.php.
- */
-function seasonalBonusText($bonus_points) {
-    $pts = (int)$bonus_points;
-    return "+{$pts} seasonal bonus, rules set by association";
-}
-
 /** True on the live site (sotaplanner.com). Staging and any other host are "dev mode":
  *  the passwordless callsign sign-in on login.php only exists there, never on production. */
 function isProductionSite() {
@@ -1382,6 +1372,7 @@ function format_time_duration($seconds) {
 
 // Beta tester list (Admin Mode) and the BETA tag on the user chip
 require_once __DIR__ . "/beta_lib.php";
+require_once __DIR__ . "/seasonal_bonus_lib.php";   // seasonalBonusText()
 
 // Shared footer: safety note, legal links, accessibility helpers (site_footer())
 require_once __DIR__ . "/site_footer.php";
