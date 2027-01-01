@@ -1633,7 +1633,7 @@ function renderResults(results, q) {
     let html = '<div class="search-count">' + results.length + ' summit' + (results.length !== 1 ? 's' : '') + ' found' + more + '</div>';
     results.forEach(s => {
         const alt = s.altFt ? (s.altFt.toLocaleString() + ' ft') : '';
-        const bonus = (s.bonus && winterBonusSeasonActive(s.lat)) ? '<span class="bonus-badge" data-tip="' + escAttr(winterBonusSeasonText(s.bonus, s.lat)) + '">+' + s.bonus + '</span>' : '';
+        const bonus = s.bonus ? '<span class="bonus-badge" data-tip="' + escAttr(seasonalBonusText(s.bonus)) + '">+' + s.bonus + '</span>' : '';
         html += `<div class="result-item" onclick="selectSummit('${escAttr(s.ref)}','${escAttr(s.name)}')">
             <div>
                 <div class="result-name">${escHtml(s.name)}</div>
@@ -1824,24 +1824,9 @@ nominateMoreBtn.addEventListener('click', function() {
 function escHtml(s)  { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function escAttr(s)  { return String(s).replace(/'/g,"\\'").replace(/"/g,'&quot;'); }
 
-// Mirrors isWinterBonusSeasonActive() in config.php.
-function winterBonusSeasonActive(lat) {
-    const now = new Date();
-    const md = (now.getMonth() + 1) * 100 + now.getDate();
-    if (typeof lat === 'number' && lat < 0) {
-        return md >= 601 && md <= 915;
-    }
-    return md >= 1201 || md <= 315;
-}
-
-// Mirrors winterBonusSeasonText() in config.php, SOTA doesn't publish a single source for
-// each association's exact winter bonus dates, so this gives a hemisphere-based default.
-function winterBonusSeasonText(bonus, lat) {
-    const season = (typeof lat === 'number' && lat < 0)
-        ? 'June 1 \u2013 September 15 (Southern Hemisphere winter)'
-        : 'December 1 \u2013 March 15 (Northern Hemisphere winter)';
-    const label = bonus === 1 ? 'point' : 'points';
-    return '+' + bonus + ' winter bonus ' + label + ': typically awarded ' + season + '. Exact dates are set by this summit\'s SOTA association.';
+// Mirrors seasonalBonusText() in config.php.
+function seasonalBonusText(bonus) {
+    return '+' + bonus + ' seasonal bonus, rules set by association';
 }
 
 // ── Form submit validation ────────────────────────────────────────────────────
@@ -2143,7 +2128,7 @@ function renderAreaResults(data) {
         html += '<div style="font-size:0.8375rem; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escHtml(s.name) + inGroup + '</div>';
         html += '<div style="font-family:var(--font-mono); font-size:0.72rem; color:var(--ink-3);">' + escHtml(s.ref) + '</div>';
         html += '</div>';
-        const bonusChip = (s.bonus && winterBonusSeasonActive(s.lat)) ? '<span class="bonus-badge" data-tip="' + escAttr(winterBonusSeasonText(s.bonus, s.lat)) + '">+' + s.bonus + '</span>' : '';
+        const bonusChip = s.bonus ? '<span class="bonus-badge" data-tip="' + escAttr(seasonalBonusText(s.bonus)) + '">+' + s.bonus + '</span>' : '';
         html += '<div style="text-align:right; flex-shrink:0; font-size:0.775rem; line-height:1.4;">';
         html += '<div style="font-weight:700; color:var(--accent);">' + s.points + ' pt' + (s.points !== 1 ? 's' : '') + bonusChip + '</div>';
         html += '<div style="color:var(--ink-3);">' + dist + ' ' + unitsLabel + '</div>';

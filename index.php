@@ -634,8 +634,8 @@ function render_dashboard_row($summit, $current_group, $user_units, $activation_
         </td>
         <td class="td-hide-mobile">
             <span class="points-dot" style="--pc:<?= points_color((int)$summit['points']) ?>"><?= $summit['points'] ?></span>
-            <?php if (!empty($summit['bonus_points']) && isWinterBonusSeasonActive($summit['latitude'])): ?>
-                <span class="bonus-badge" data-tip="<?= htmlspecialchars(winterBonusSeasonText($summit['bonus_points'], $summit['latitude'])) ?>">+<?= $summit['bonus_points'] ?></span>
+            <?php if (!empty($summit['bonus_points'])): ?>
+                <span class="bonus-badge" data-tip="<?= htmlspecialchars(seasonalBonusText($summit['bonus_points'])) ?>">+<?= $summit['bonus_points'] ?></span>
             <?php endif; ?>
         </td>
         <td class="td-hide-mobile td-act-count col-acts"<?= $summit['activation_count'] === null ? ' data-empty' : '' ?>>

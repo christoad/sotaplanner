@@ -462,8 +462,8 @@ $jsflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         <div class="stat-cell">
           <div class="stat-cell-label">SOTA Points</div>
           <div class="stat-cell-val"><?= (int)$summit['points'] ?> pts
-            <?php if (!empty($summit['bonus_points']) && isWinterBonusSeasonActive($summit['latitude'])): ?>
-              <span class="bonus-badge" title="<?= htmlspecialchars(winterBonusSeasonText($summit['bonus_points'], $summit['latitude'])) ?>">+<?= (int)$summit['bonus_points'] ?></span>
+            <?php if (!empty($summit['bonus_points'])): ?>
+              <span class="bonus-badge" title="<?= htmlspecialchars(seasonalBonusText($summit['bonus_points'])) ?>">+<?= (int)$summit['bonus_points'] ?></span>
             <?php endif; ?>
           </div>
         </div>

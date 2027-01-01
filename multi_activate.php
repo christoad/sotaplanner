@@ -238,8 +238,8 @@ foreach ($summit_ids as $sid) {
     $stops[] = [
         'id' => (int)$s['id'], 'name' => $s['name'], 'ref' => $s['sota_ref'],
         'points' => (int)$s['points'],
-        'bonus' => (!empty($s['bonus_points']) && isWinterBonusSeasonActive($s['latitude'])) ? (int)$s['bonus_points'] : 0,
-        'bonus_tip' => winterBonusSeasonText($s['bonus_points'] ?? 0, $s['latitude']),
+        'bonus' => (int)($s['bonus_points'] ?? 0),
+        'bonus_tip' => seasonalBonusText($s['bonus_points'] ?? 0),
         'difficulty' => $s['difficulty'], 'status' => $s['status'],
         'lat' => $lat, 'lng' => $lng,
         'summit_lat' => (float)$s['latitude'], 'summit_lng' => (float)$s['longitude'], 'elev_m' => (float)($s['elevation_m'] ?? 0),
@@ -785,7 +785,7 @@ a:hover { text-decoration: underline; }
 .stat-cell { background: var(--surface); padding: 1rem 1.25rem; }
 .stat-cell-label { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); margin-bottom: 5px; }
 .stat-cell-val   { font-size: 1.1rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
-/* Winter bonus: browser tooltip (title), since the stat grid and tile row clip anything that overflows */
+/* Seasonal bonus: browser tooltip (title), since the stat grid and tile row clip anything that overflows */
 .bonus-badge { font-size: 0.65em; font-weight: 700; color: var(--orange); margin-left: 2px; vertical-align: super; line-height: 1; cursor: help; }
 .stat-cell-sub   { font-size: 0.72rem; color: var(--ink-3); margin-top: 3px; }
 @media (max-width: 640px) { .stat-grid-4 { grid-template-columns: 1fr 1fr; } }
@@ -1365,7 +1365,7 @@ a:hover { text-decoration: underline; }
   <div class="stat-grid-4">
     <div class="stat-cell">
       <div class="stat-cell-label">Points</div>
-      <div class="stat-cell-val"><?= $total_points_sum ?: '—' ?><?php if ($total_bonus_sum): ?><span class="bonus-badge" title="+<?= $total_bonus_sum ?> winter bonus points from the summits on this route that are in their winter season now. Exact dates are set by each summit's SOTA association.">+<?= $total_bonus_sum ?></span><?php endif; ?></div>
+      <div class="stat-cell-val"><?= $total_points_sum ?: '—' ?><?php if ($total_bonus_sum): ?><span class="bonus-badge" title="+<?= $total_bonus_sum ?> seasonal bonus, rules set by association">+<?= $total_bonus_sum ?></span><?php endif; ?></div>
       <div class="stat-cell-sub"><?= count($stops) ?> summit<?= count($stops) !== 1 ? 's' : '' ?></div>
     </div>
     <div class="stat-cell">
