@@ -1018,6 +1018,7 @@ Status badge (rounded pill, white text):
 - **`sota-planner-logo-font.svg`**: the mark with "SOTAplanner" in DM Sans (outlined) underneath, used on the login hero
 - **Promo graphics (YouTube, social) must show the real site logo**, not just artwork inspired by it (Chris, 2026-12-03). On dark backgrounds draw the black lines in white and keep the red signal dot.
 - **Monthly YouTube graphic** (Chris, 2026-12-03): each update video's graphic names its update ("December 2026 Update") so thumbnails can be told apart. Make the next one with `bash promo/youtube-source/make.sh "January 2027"`, which writes a 4K PNG and a thumbnail JPG into `promo/`.
+- **Monthly YouTube video** (Chris, 2027-01-01): the skill `youtube-update-video` (`.claude/skills/youtube-update-video/`, in Dropbox, not in git since `.claude/` is ignored) turns his screen recording with voiceover into the finished video: fade in on the graphic, 4 s hold, dissolve into the recording, fade out. Script `make_video.sh`; tested on a generated clip 2027-01-01, not yet on a real recording.
 
 ---
 
