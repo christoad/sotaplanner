@@ -293,17 +293,17 @@ session_start();
             <span class="version-badge">Current</span>
         </div>
         <ul>
+            <li class="group"><span class="group-title">GPX tracks</span>
+                <ul>
+                    <li>GPX editor: fix, crop or draw a summit's track</li>
+                </ul>
+            </li>
             <li class="group"><span class="group-title">Multi-Activate</span>
                 <ul>
                     <li>Arrows on the map show which way each route goes</li>
                     <li>Set the time on the air for every summit at once</li>
                     <li>PDF with or without driving directions, QR code to each starting point</li>
                     <li>Hike from one summit to the next on mapped trails</li>
-                </ul>
-            </li>
-            <li class="group"><span class="group-title">GPX tracks</span>
-                <ul>
-                    <li>GPX editor: fix, crop or draw a summit's track</li>
                 </ul>
             </li>
             <li class="group"><span class="group-title">Summit page</span>
