@@ -3234,6 +3234,9 @@ try {
     fetch('sota_refresh.php?summit_id=' + id + '&group_id=' + groupId)
       .then(r => r.json())
       .then(d => {
+        // Seasonal bonus dates just looked up for this summit
+        const badge = d && d.bonus_tip && document.querySelector('tr[data-summit-id="' + id + '"] .bonus-badge');
+        if (badge) badge.dataset.tip = d.bonus_tip;
         // Fill in the Activations cell in place; no page reload needed
         if (!d || !d.ok || typeof d.activation_count !== 'number') return;
         const cell = document.querySelector('tr[data-summit-id="' + id + '"] .td-act-count .stat-val');

@@ -4,7 +4,7 @@
  * Called via fetch() from the dashboard on page load, silent, non-blocking.
  *
  * GET params: summit_id, group_id
- * Returns JSON: { ok, activation_count, updated, last_activated_date, activated_by }
+ * Returns JSON: { ok, activation_count, updated, last_activated_date, activated_by, bonus_tip }
  */
 require_once 'config.php';
 session_start();
@@ -26,7 +26,7 @@ if (!$summit_id || !$group_id) {
 $db = getDbConnection();
 
 // Verify this summit belongs to this group (or is shared from it)
-$stmt = $db->prepare("SELECT id, sota_ref FROM summits WHERE id = ? AND planning_group_id = ?");
+$stmt = $db->prepare("SELECT id, sota_ref, bonus_points FROM summits WHERE id = ? AND planning_group_id = ?");
 $stmt->execute([$summit_id, $group_id]);
 $summit = $stmt->fetch();
 if (!$summit || empty($summit['sota_ref'])) {
@@ -44,11 +44,15 @@ if (!$mem->fetch()) {
     exit;
 }
 
+// The summit's own seasonal bonus dates, looked up once and saved (see seasonal_bonus_lib.php)
+$bonus_tip = seasonal_bonus_summit_refresh($summit['sota_ref'], $summit['bonus_points'] ?? 0)
+    ? seasonalBonusText($summit['bonus_points'], $summit['sota_ref']) : null;
+
 // 24-hour cache handled by the shared helper (also used by sync_dashboard_activations.php)
 $all_activations = fetchSotaActivations($db, $summit['sota_ref']);
 
 if (!is_array($all_activations)) {
-    echo json_encode(['ok' => false, 'error' => 'api_unavailable']);
+    echo json_encode(['ok' => false, 'error' => 'api_unavailable', 'bonus_tip' => $bonus_tip]);
     exit;
 }
 
@@ -86,4 +90,5 @@ echo json_encode([
     'updated'             => $updated,
     'last_activated_date' => $most_recent_date,
     'activated_by'        => $most_recent_callsign,
+    'bonus_tip'           => $bonus_tip,
 ]);

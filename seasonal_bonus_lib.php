@@ -7,9 +7,16 @@
  * and stored at storage.sota.org.uk/arms/<fileName>. Josh WU7H OK'd reading them (2027-01-01).
  * seasonal_bonus_cron.php re-checks every quarter and only re-reads a manual whose file or
  * version changed. Rules live outside every deploy so production and staging share them.
+ *
+ * Dashboard summits get their own dates from SOTA's summit history record
+ * (api-db2.sota.org.uk/summits/history/<REF>), looked up once by the dashboard's background
+ * refresh (sota_refresh.php) and saved in summits/. A saved answer is looked up again only when
+ * the summit's bonus changes in SOTA's summit list, its association publishes a new manual
+ * (the quarterly check deletes them), or it is a year old. The region table is the fallback.
  */
 
 const SEASONAL_BONUS_DIR = '/home/chrisr069/sota_bonus';
+const SEASONAL_BONUS_SUMMIT_MAX_AGE = 365 * 86400;   // safety net; change signals do the rest
 const SEASONAL_BONUS_MONTHS = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** rules.json: {"assocs": {"W6": {"file":..,"version":..,"updated":..,"status":..,"regions":{"*":["12-01","03-31"],"CD":[..]}}}} */
@@ -23,7 +30,9 @@ function seasonal_bonus_rules() {
 }
 
 /** [from "MM-DD", to "MM-DD"] for a summit reference like W6/SD-459, or null when unknown. */
-function seasonal_bonus_dates($ref) {
+function seasonal_bonus_dates($ref, $bonus_points = null) {
+    $s = seasonal_bonus_summit($ref);   // the summit's own dates from SOTA, while they match its bonus
+    if ($s && !empty($s['from']) && ($bonus_points === null || (int)$s['bonus'] === (int)$bonus_points)) return [$s['from'], $s['to']];
     if (!preg_match('~^([^/]+)/([^-]+)-~', (string)$ref, $m)) return null;
     $r = seasonal_bonus_rules()[$m[1]]['regions'] ?? [];
     return $r[$m[2]] ?? $r['*'] ?? null;
@@ -31,10 +40,60 @@ function seasonal_bonus_dates($ref) {
 
 /** Badge hover text: "+3 seasonal bonus, 1 Dec to 31 Mar", or the general wording when the dates are unknown. */
 function seasonalBonusText($bonus_points, $ref = null) {
-    $d = $ref ? seasonal_bonus_dates($ref) : null;
+    $d = $ref ? seasonal_bonus_dates($ref, $bonus_points) : null;
     if (!$d) return '+' . (int)$bonus_points . ' seasonal bonus, rules set by association';
     $fmt = function ($md) { [$mo, $dy] = array_map('intval', explode('-', $md)); return $dy . ' ' . SEASONAL_BONUS_MONTHS[$mo]; };
     return '+' . (int)$bonus_points . ' seasonal bonus, ' . $fmt($d[0]) . ' to ' . $fmt($d[1]);
+}
+
+// ── One summit's dates from SOTA's summit history ───────────────────────────
+
+function seasonal_bonus_summit_file($ref) {
+    return SEASONAL_BONUS_DIR . '/summits/' . preg_replace('/[^A-Za-z0-9-]/', '_', (string)$ref) . '.json';
+}
+
+/** Saved answer for a summit: {"bonus":3,"fetched":ts,"from":"06-15","to":"09-15"} (no from/to when SOTA gave none; "error" when the lookup failed), or null. */
+function seasonal_bonus_summit($ref) {
+    $j = @file_get_contents(seasonal_bonus_summit_file($ref));
+    return $j ? json_decode($j, true) : null;
+}
+
+/**
+ * Look the summit up in SOTA's summit history when there is no usable saved answer.
+ * Lookups run one at a time across the whole server, at most one a second. True when it looked.
+ */
+function seasonal_bonus_summit_refresh($ref, $bonus_points) {
+    if ((int)$bonus_points <= 0 || !preg_match('~^[A-Z0-9]+/[A-Z0-9]+-\d+$~i', (string)$ref)) return false;
+    $stale = function () use ($ref, $bonus_points) {
+        $s = seasonal_bonus_summit($ref);
+        $age = time() - (int)($s['fetched'] ?? 0);
+        return !$s || (int)$s['bonus'] !== (int)$bonus_points || $age > SEASONAL_BONUS_SUMMIT_MAX_AGE
+            || (!empty($s['error']) && $age > 7 * 86400);   // failed lookups retry after a week
+    };
+    if (!$stale()) return false;
+    @mkdir(SEASONAL_BONUS_DIR . '/summits', 0755, true);
+    $lock = @fopen(SEASONAL_BONUS_DIR . '/summits/.lock', 'c+');
+    if (!$lock || !flock($lock, LOCK_EX)) return false;
+    try {
+        if (!$stale()) return false;   // another request did it while we waited
+        $wait = (float)stream_get_contents($lock) + 1 - microtime(true);
+        if ($wait > 0) usleep((int)($wait * 1e6));
+        $body = seasonal_bonus_get('https://api-db2.sota.org.uk/summits/history/' . strtoupper($ref), 15);
+        ftruncate($lock, 0); rewind($lock); fwrite($lock, (string)microtime(true));
+    } finally {
+        flock($lock, LOCK_UN); fclose($lock);
+    }
+    $h = $body !== null ? json_decode($body, true) : null;
+    if (is_array($h) && array_is_list($h)) $h = end($h) ?: null;
+    $rec = ['bonus' => (int)$bonus_points, 'fetched' => time()];
+    if (!is_array($h) || !isset($h['SeasonStartMonth'])) $rec['error'] = true;   // e.g. "Summit not found"
+    elseif ((int)$h['SeasonStartMonth'] && (int)$h['SeasonEndMonth'] && (int)$h['SeasonStartDay'] && (int)$h['SeasonEndDay']) {
+        $rec['from'] = sprintf('%02d-%02d', $h['SeasonStartMonth'], $h['SeasonStartDay']);
+        $rec['to']   = sprintf('%02d-%02d', $h['SeasonEndMonth'], $h['SeasonEndDay']);
+    }
+    $f = seasonal_bonus_summit_file($ref);
+    if (file_put_contents("$f.tmp", json_encode($rec))) rename("$f.tmp", $f);
+    return true;
 }
 
 // ── Reading a manual ─────────────────────────────────────────────────────────
@@ -105,6 +164,11 @@ function seasonal_bonus_check(PDO $db, $delay_s = 2) {
         $arm = ($en ?: $arms)[0];
         $same = isset($old[$a]['file']) && $old[$a]['file'] === $arm['fileName'] && (float)$old[$a]['version'] === (float)$arm['versionNumber']
              && ($old[$a]['updated'] ?? '') === ($arm['lastUpdated'] ?? '');
+        if (isset($old[$a]['file']) && !$same) {   // new manual: dashboard summits look their dates up again
+            $gone = 0;
+            foreach (glob(SEASONAL_BONUS_DIR . '/summits/' . preg_replace('/[^A-Za-z0-9-]/', '_', $a) . '_*.json') ?: [] as $f) $gone += (int)@unlink($f);
+            if ($gone) $log[] = "$a: $gone saved summit dates cleared, they will be looked up again";
+        }
         $entry = ['file' => $arm['fileName'], 'version' => $arm['versionNumber'], 'updated' => $arm['lastUpdated'] ?? ''];
         // Hand-read dates count only for the exact manual they were read from
         $ov = $overrides[$a] ?? null;
@@ -137,9 +201,9 @@ function seasonal_bonus_check(PDO $db, $delay_s = 2) {
 }
 
 /** GET with a timeout; body or null. */
-function seasonal_bonus_get($url) {
+function seasonal_bonus_get($url, $timeout = 60) {
     $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_FOLLOWLOCATION => true,
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_FOLLOWLOCATION => true,
                             CURLOPT_USERAGENT => 'SOTAplanner seasonal bonus check']);
     $body = curl_exec($ch);
     $ok = $body !== false && curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200;
