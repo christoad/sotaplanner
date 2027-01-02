@@ -287,11 +287,11 @@ session_start();
         </ul>
     </div>
 
-    <!-- January 2027 update (work done in December, already live). Becomes "Current" on January 1. -->
-    <div class="version-block">
+    <!-- January 2027 update (work done in December) -->
+    <div class="version-block current">
         <div class="version-header">
             <span class="version-number">January 2027 update</span>
-            <span class="version-badge" style="background: var(--blue);">Coming January 1</span>
+            <span class="version-badge">Current</span>
         </div>
         <ul>
             <li class="group"><span class="group-title">Multi-Activate</span>
@@ -316,10 +316,9 @@ session_start();
     </div>
 
     <!-- December 2026 update (work done in November). Each update is named for the month it goes out: work done in December goes in a "January 2027 update" block. -->
-    <div class="version-block current">
+    <div class="version-block">
         <div class="version-header">
             <span class="version-number">December 2026 update</span>
-            <span class="version-badge">Current</span>
         </div>
         <ul>
             <li class="group"><span class="group-title">Multi-Activate</span>

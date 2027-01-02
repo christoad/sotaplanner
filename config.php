@@ -1,5 +1,5 @@
 <?php
-define('APP_VERSION', '2026.12');
+define('APP_VERSION', '2027.01');
 
 // Errors: shown on staging/dev and in CLI (cron logs), never shown to visitors on the live site,
 // where they could reveal server paths and internals. They still go to the PHP error log there.
