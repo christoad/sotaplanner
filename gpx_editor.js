@@ -1,5 +1,5 @@
 /*
- * SOTAplanner GPX editor (beta). Page: gpx_editor.php, server: gpx_editor_api.php.
+ * SOTAplanner GPX editor. Page: gpx_editor.php, server: gpx_editor_api.php.
  *
  * The track is a list of pieces (GPX track segments); each piece is a list of points
  * [lat, lon, ele|null, time|null]. Every change goes through commit(label), which stores a full

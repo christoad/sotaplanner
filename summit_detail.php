@@ -1967,14 +1967,11 @@ if ($tl_show) {
           <?php if ($selected_address && $directions_lat && $directions_lng): ?>
             <a href="https://www.google.com/maps/dir/?api=1&origin=<?= urlencode(addressOrigin($db, $selected_address)) ?>&destination=<?= $directions_lat ?>,<?= $directions_lng ?>" target="_blank" class="btn btn-sm btn-ghost">Directions ↗</a>
           <?php endif; ?>
-          <?php if (canSeeBeta()): ?>
           <span class="map-divider"></span>
-          <a href="gpx_editor.php?id=<?= (int)$summit_id ?>" class="btn btn-sm btn-secondary" title="Open the GPX editor (beta)">
+          <a href="gpx_editor.php?id=<?= (int)$summit_id ?>" class="btn btn-sm btn-secondary" title="Open the GPX editor">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>
             <?= $gpx_data ? 'Edit track' : 'Draw a track' ?>
-            <span style="font-size:0.58rem; font-weight:700; letter-spacing:0.06em; color:var(--blue); background:var(--blue-bg); border-radius:3px; padding:0 0.25rem;">BETA</span>
           </a>
-          <?php endif; ?>
           <span class="map-divider"></span>
           <span class="track-key" id="track-key">
             <span id="track-key-hike" style="display:none;"><span class="track-key-swatch" style="background:#9B6328;"></span>Hike</span>
@@ -2211,7 +2208,7 @@ if ($tl_show) {
             <div class="gx-add-head"><span>Add a track</span><button type="button" class="gx-x" id="gxAddX" aria-label="Close">
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
           <?php else: ?>
-            <p class="gx-lead"><?= ($gx_shared ? 'No track for this summit yet. Use one another SOTAplanner user edited, pick a route from SOTA Maps, or add your own GPX file' : 'No track for this summit yet. Pick a route from SOTA Maps or add your own GPX file') . (canSeeBeta() ? ', or draw one.' : '.') ?></p>
+            <p class="gx-lead"><?= ($gx_shared ? 'No track for this summit yet. Use one another SOTAplanner user edited, pick a route from SOTA Maps, or add your own GPX file' : 'No track for this summit yet. Pick a route from SOTA Maps or add your own GPX file') . ', or draw one.' ?></p>
           <?php endif; ?>
           <?php if ($gx_shared): ?>
             <div class="gx-label">Edited by SOTAplanner users</div>
@@ -2251,16 +2248,14 @@ if ($tl_show) {
               <input type="file" name="gpx_file" id="gpx-file-input" accept=".gpx" style="display:none;" onchange="this.form.submit()">
             </label>
           </form>
-          <?php if (canSeeBeta()): ?>
             <div class="gx-or"><span>or draw a new one</span></div>
             <a class="gx-draw" href="gpx_editor.php?id=<?= (int)$summit_id ?>&amp;new=1">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>
               <span>
-                <span class="gx-draw-t">Draw a new track <span class="gx-beta">BETA</span></span>
+                <span class="gx-draw-t">Draw a new track</span>
                 <span class="gx-draw-m">Opens the GPX editor on an empty map.<?= $gx_has ? ' The tracks you have now stay in your list.' : '' ?></span>
               </span>
             </a>
-          <?php endif; ?>
         </div>
 
         <?php if ($gx_has): ?>
@@ -2308,9 +2303,7 @@ if ($tl_show) {
 
             <div class="gx-actions">
               <a href="load_gpx.php?id=<?= $gpx_data['id'] ?>" download="<?= htmlspecialchars($gpx_download_name) ?>" class="btn btn-ghost btn-sm">Download</a>
-              <?php if (canSeeBeta()): ?>
-                <a href="gpx_editor.php?id=<?= (int)$summit_id ?>" class="btn btn-ghost btn-sm">Edit <span class="gx-beta">BETA</span></a>
-              <?php endif; ?>
+              <a href="gpx_editor.php?id=<?= (int)$summit_id ?>" class="btn btn-ghost btn-sm">Edit</a>
               <button type="button" class="btn btn-ghost btn-sm" id="gxNameBtn"><?= $gx_cur['name'] ? 'Rename' : 'Name it' ?></button>
               <form method="POST" action="summit_detail.php?id=<?= (int)$summit['id'] ?>" class="gx-stop-f" onsubmit="return confirm('Remove this track from this summit? It stays in the track list, so you can switch back to it any time.')">
                 <button type="submit" name="remove_gpx_track" value="1" class="gx-stop">Remove</button>
@@ -2374,7 +2367,6 @@ if ($tl_show) {
         .gx-pill { font-size:0.7rem; font-weight:600; color:var(--ink-2); background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-sm); padding:0.05rem 0.45rem; }
         .gx-pill.gx-warn { color:var(--orange); background:var(--orange-bg); }
         .gx-actions { display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap; margin-top:0.7rem; }
-        .gx-beta { font-size:0.56rem; font-weight:700; letter-spacing:0.06em; color:var(--blue); background:var(--blue-bg); border-radius:3px; padding:0 0.25rem; margin-left:0.2rem; }
         .gx-stop-f { margin-left:auto; }
         .gx-stop { border:none; background:none; padding:0.25rem 0.2rem; font-family:var(--font-sans); font-size:0.75rem; color:var(--ink-3); cursor:pointer; }
         .gx-stop:hover { color:var(--red); text-decoration:underline; }

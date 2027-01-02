@@ -1,6 +1,6 @@
 <?php
 /**
- * GPX editor: server side (beta, canSeeBeta() only).
+ * GPX editor: server side (for everyone since 2027-01-01).
  *
  * The editor page (gpx_editor.php + gpx_editor.js) edits a summit's track in the browser and
  * sends the finished points here to save. Rules:

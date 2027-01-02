@@ -18,7 +18,7 @@ return [
     [
         'key'     => 'gpx_editor',
         'name'    => 'GPX editor',
-        'status'  => 'testing',
+        'status'  => 'public',   // out of beta 2027-01-01; its feedback was archived (beta_feedback.archived_at)
         'since'   => '2026-11-29',
         'summary' => 'Fix a summit\'s track right inside SOTAplanner: trim the drive home off the end, erase a wrong turn, re-route a bad section, '
                    . 'or draw a track where none exists, following the trails on the map. Saving changes the track on your dashboard, '

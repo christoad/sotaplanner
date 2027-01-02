@@ -1,6 +1,6 @@
 <?php
 /**
- * GPX editor (beta: canSeeBeta() only). Full-screen track editor opened from the summit page's
+ * GPX editor, for everyone since 2027-01-01. Full-screen track editor opened from the summit page's
  * "Edit track" button. All editing happens in the browser (gpx_editor.js); trail snapping,
  * terrain elevations, saving and restoring go through gpx_editor_api.php. Server rules
  * (new file per save, versions kept, global library files never touched) are in gpx_edit_lib.php.
@@ -17,7 +17,6 @@ $summit = $st->fetch(PDO::FETCH_ASSOC);
 if (!$summit || !userCanAccessSummit($db, $summit)) { header('Location: index.php'); exit; }
 $group_id = (int)$summit['planning_group_id'];
 $back_url = summitUrl($summit['sota_ref'], $group_id);
-if (!canSeeBeta()) { header('Location: ' . $back_url); exit; }
 $user_units = getUserUnits($db);
 $callsign = getCurrentCallsign();
 session_write_close();
@@ -32,7 +31,6 @@ $cfg = [
                    'ele' => $summit['elevation_m'] !== null ? (float)$summit['elevation_m'] : null],
     'start'    => ($summit['trailhead_lat'] && $summit['trailhead_lng'])
                    ? ['lat' => (float)$summit['trailhead_lat'], 'lon' => (float)$summit['trailhead_lng']] : null,
-    'feedback' => 'beta.php?ctx=' . rawurlencode('GPX editor, ' . trim(($summit['sota_ref'] ?? '') . ' ' . $summit['name']) . ' (summit ' . $summit_id . ')') . '#fb-gpx_editor',
     'download' => preg_replace('/[^a-zA-Z0-9]+/', '-', ($summit['name'] ?: 'summit') . ' ' . ($summit['sota_ref'] ?? '')) . '-edited.gpx',
 ];
 $v = fn($f) => @filemtime(__DIR__ . '/' . $f);
@@ -74,7 +72,6 @@ button { font-family:inherit; }
 .ge-title { display:flex; align-items:baseline; gap:var(--sp-2); min-width:0; overflow:hidden; white-space:nowrap; }
 .ge-title .ref { font-family:var(--font-mono); font-size:0.8rem; color:var(--ink-3); }
 .ge-title .name { font-weight:600; font-size:0.95rem; overflow:hidden; text-overflow:ellipsis; }
-.beta-tag { font-size:0.6rem; font-weight:700; letter-spacing:0.08em; color:var(--blue); background:var(--blue-bg); border-radius:var(--r-sm); padding:0.05rem 0.35rem; align-self:center; }
 .topbar-right { display:flex; align-items:center; gap:var(--sp-2); margin-left:auto; flex-shrink:0; }
 .save-state { font-size:0.75rem; color:var(--ink-3); white-space:nowrap; }
 .save-state.dirty { color:var(--orange); font-weight:600; }
@@ -268,7 +265,7 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
   .topbar-logo span, .save-state { display:none; }
 }
 @media (max-width: 1100px) {
-  #btnDownload, #btnFeedback { display:none; }
+  #btnDownload { display:none; }
   .narrow-only { display:flex; }
   .ge-body { overflow:hidden; }
   .ge-body { grid-template-columns:68px 240px minmax(0,1fr); }
@@ -299,7 +296,6 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
     <div class="ge-title">
       <?php if ($summit['sota_ref']): ?><span class="ref"><?= htmlspecialchars($summit['sota_ref']) ?></span><?php endif; ?>
       <span class="name"><?= htmlspecialchars($summit['name']) ?></span>
-      <span class="beta-tag">BETA</span>
     </div>
     <span class="mode-tag">EDIT MODE</span>
     <div class="topbar-right">
@@ -311,7 +307,6 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>
       </button>
       <button class="btn btn-ghost btn-sm" id="btnDownload" title="Download the track as it is now">Download</button>
-      <a class="btn btn-ghost btn-sm" id="btnFeedback" href="<?= htmlspecialchars($cfg['feedback']) ?>" target="_blank" rel="noopener" title="Tell us what worked and what did not (opens the Beta Features page in a new tab)">Feedback</a>
       <button class="btn btn-ghost btn-sm" id="btnExit" title="Go back to the summit page">Exit editor</button>
       <button class="btn btn-primary btn-sm" id="btnSave" disabled>Save track</button>
       <button class="btn btn-ghost btn-sm" id="btnPanel" title="Show or hide the tool options">Options</button>
@@ -487,7 +482,6 @@ input[type=text], input[type=file] { background:var(--bg); color:var(--ink); bor
 
       <div class="pnl narrow-only" style="gap:var(--sp-2); flex-wrap:wrap;">
         <button class="btn btn-ghost btn-sm" onclick="document.getElementById('btnDownload').click()">Download GPX</button>
-        <a class="btn btn-ghost btn-sm" href="<?= htmlspecialchars($cfg['feedback']) ?>" target="_blank" rel="noopener">Send feedback</a>
       </div>
       <div class="pnl" style="border-bottom:none;">
         <p class="help" style="margin-top:0;"><strong>Safety:</strong> <?= htmlspecialchars(safety_disclaimer_text()) ?></p>

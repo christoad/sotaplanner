@@ -100,6 +100,7 @@ function betaMenuLink() {
 
 // ── Tester feedback (form on beta.php; inbox for Admin Mode at beta.php#inbox) ──
 // Table beta_feedback (db_migrate_beta_feedback.php). read_at is set when Admin Mode opens the inbox.
+// archived_at (set when a feature leaves beta): kept for Admin Mode, hidden from testers.
 
 const BETA_FEEDBACK_MAX_LEN  = 4000;
 const BETA_FEEDBACK_PER_HOUR = 20;
@@ -126,14 +127,14 @@ function betaFeedbackEdit($db, $callsign, $id, $message) {
     $message = trim(str_replace("\r\n", "\n", (string)$message));
     if ($message === '') return [false, 'Write a few words first, or delete the message instead.'];
     if (mb_strlen($message) > BETA_FEEDBACK_MAX_LEN) return [false, 'That is too long (' . BETA_FEEDBACK_MAX_LEN . ' characters at most).'];
-    $st = $db->prepare("UPDATE beta_feedback SET message = ?, edited_at = NOW(), read_at = NULL WHERE id = ? AND callsign = ?");
+    $st = $db->prepare("UPDATE beta_feedback SET message = ?, edited_at = NOW(), read_at = NULL WHERE id = ? AND callsign = ? AND archived_at IS NULL");
     $st->execute([$message, (int)$id, $callsign]);
     return $st->rowCount() ? [true, null] : [false, 'That message could not be found.'];
 }
 
 /** A tester deletes one of their own messages. */
 function betaFeedbackDelete($db, $callsign, $id) {
-    $st = $db->prepare("DELETE FROM beta_feedback WHERE id = ? AND callsign = ?");
+    $st = $db->prepare("DELETE FROM beta_feedback WHERE id = ? AND callsign = ? AND archived_at IS NULL");
     $st->execute([(int)$id, $callsign]);
     return $st->rowCount() > 0;
 }
@@ -143,7 +144,7 @@ function betaFeedbackUnreadCount($db = null) {
     static $n = null;
     if ($n !== null) return $n;
     try {
-        $n = (int)($db ?: getDbConnection())->query("SELECT COUNT(*) FROM beta_feedback WHERE read_at IS NULL")->fetchColumn();
+        $n = (int)($db ?: getDbConnection())->query("SELECT COUNT(*) FROM beta_feedback WHERE read_at IS NULL AND archived_at IS NULL")->fetchColumn();
     } catch (Exception $e) { $n = 0; }
     return $n;
 }

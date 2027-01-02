@@ -284,7 +284,6 @@ session_start();
             <li>Find hiking routes from one summit to the next</li>
             <li>Post alerts to SOTAwatch from SOTAplanner</li>
             <li>Send your GPX tracks to SOTA Maps</li>
-            <li>GPX editor</li>
         </ul>
     </div>
 
@@ -333,6 +332,7 @@ session_start();
                 <ul>
                     <li>Keep several tracks per summit and switch between them</li>
                     <li>Add a track from SOTA Maps or another SOTAplanner user</li>
+                    <li>GPX editor: fix, crop or draw a summit's track</li>
                 </ul>
             </li>
             <li class="group"><span class="group-title">Summit page</span>

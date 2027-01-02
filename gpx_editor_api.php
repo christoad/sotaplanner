@@ -26,7 +26,6 @@ header('Content-Type: application/json');
 function ge_out($a, $code = 200) { http_response_code($code); echo json_encode($a); exit; }
 
 if (empty($_SESSION['sota_callsign'])) ge_out(['ok' => false, 'error' => 'Your session has ended. Sign in again.'], 401);
-if (!canSeeBeta()) ge_out(['ok' => false, 'error' => 'The GPX editor is in beta testing'], 403);
 // Read-only download links are plain links; everything else needs the custom header
 if (($_GET['action'] ?? '') !== 'download' && ($_SERVER['HTTP_X_GPX_EDITOR'] ?? '') !== '1') ge_out(['ok' => false, 'error' => 'Bad request'], 400);
 

@@ -72,16 +72,18 @@ $fb_ctx = $fb_old['page'] ?? mb_substr(trim((string)($_GET['ctx'] ?? '')), 0, 20
 // The tester's own messages (newest first)
 $my_feedback = [];
 try {
-    $st = $db->prepare("SELECT * FROM beta_feedback WHERE callsign = ? ORDER BY created_at DESC, id DESC LIMIT 30");
+    $st = $db->prepare("SELECT * FROM beta_feedback WHERE callsign = ? AND archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 30");
     $st->execute([$author]);
     $my_feedback = $st->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) { $fb_table_ok = false; }
 
 // Admin Mode inbox: everything, newest first; opening the page marks it read
-$inbox = []; $inbox_new = 0; $inbox_people = 0;
+$inbox = []; $inbox_archived = []; $inbox_new = 0; $inbox_people = 0;
 if ($is_admin && $fb_table_ok) {
-    $inbox = $db->query("SELECT f.*, b.email FROM beta_feedback f LEFT JOIN beta_testers b ON b.callsign = f.callsign
-                         ORDER BY f.created_at DESC, f.id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC);
+    $all = $db->query("SELECT f.*, b.email FROM beta_feedback f LEFT JOIN beta_testers b ON b.callsign = f.callsign
+                       ORDER BY f.created_at DESC, f.id DESC LIMIT 1000")->fetchAll(PDO::FETCH_ASSOC);
+    $inbox          = array_values(array_filter($all, fn($r) => empty($r['archived_at'])));
+    $inbox_archived = array_values(array_filter($all, fn($r) => !empty($r['archived_at'])));
     $inbox_new = count(array_filter($inbox, fn($r) => $r['read_at'] === null));
     $inbox_people = count(array_unique(array_column($inbox, 'callsign')));
     if ($inbox_new) {
@@ -338,6 +340,8 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
     .inbox-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
     .inbox-head h2 { font-size: 1.1rem; font-weight: 600; }
     .inbox-head span { font-size: 0.8rem; color: var(--ink-3); }
+    .fb-archive { margin-top: 0.75rem; border-top: 1px solid var(--border); padding-top: 0.6rem; }
+    .fb-archive summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--ink-2); padding: 0.2rem 0; }
 
     @media (max-width: 640px) {
       .topbar { padding: 0 1rem; }
@@ -404,10 +408,12 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
         <?php endif; ?></span>
       </div>
       <?php if ($fb_table_ok && !$inbox): ?>
-        <div class="empty">No feedback yet. Messages from testers show up here, and a blue bar at the top of the site tells you when new ones arrive.</div>
+        <div class="empty"><?= $inbox_archived ? 'No new feedback. Older feedback is under Archived below.' : 'No feedback yet.' ?> Messages from testers show up here, and a blue bar at the top of the site tells you when new ones arrive.</div>
       <?php endif; ?>
+      <?php foreach (['' => $inbox, 'archived' => $inbox_archived] as $grp => $rows): if (!$rows) continue; ?>
+      <?php if ($grp): ?><details class="fb-archive"><summary>Archived (<?= count($rows) ?>), from features that left beta</summary><?php endif; ?>
       <ul class="fb-list">
-        <?php foreach ($inbox as $r): ?>
+        <?php foreach ($rows as $r): ?>
           <li class="fb-item">
             <div class="fb-meta">
               <span class="fb-who"><?= $h($r['callsign']) ?></span>
@@ -432,6 +438,8 @@ $fb_form = function ($key, $cases) use ($h, $fb_error, $fb_error_key, $fb_old, $
           </li>
         <?php endforeach; ?>
       </ul>
+      <?php if ($grp): ?></details><?php endif; ?>
+      <?php endforeach; ?>
     </div>
   <?php endif; ?>
 
