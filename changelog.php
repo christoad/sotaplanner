@@ -281,7 +281,6 @@ session_start();
         <p class="version-desc">Not live yet.</p>
         <ul>
             <li>Summit to Summit mode with elevation plots</li>
-            <li>Find hiking routes from one summit to the next</li>
             <li>Post alerts to SOTAwatch from SOTAplanner</li>
             <li>Send your GPX tracks to SOTA Maps</li>
         </ul>
@@ -299,6 +298,12 @@ session_start();
                     <li>Arrows on the map show which way each route goes</li>
                     <li>Set the time on the air for every summit at once</li>
                     <li>PDF with or without driving directions, QR code to each starting point</li>
+                    <li>Hike from one summit to the next on mapped trails</li>
+                </ul>
+            </li>
+            <li class="group"><span class="group-title">GPX tracks</span>
+                <ul>
+                    <li>GPX editor: fix, crop or draw a summit's track</li>
                 </ul>
             </li>
             <li class="group"><span class="group-title">Summit page</span>
@@ -331,7 +336,6 @@ session_start();
                 <ul>
                     <li>Keep several tracks per summit and switch between them</li>
                     <li>Add a track from SOTA Maps or another SOTAplanner user</li>
-                    <li>GPX editor: fix, crop or draw a summit's track</li>
                 </ul>
             </li>
             <li class="group"><span class="group-title">Summit page</span>
